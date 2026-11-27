@@ -13,6 +13,7 @@
     <button data-tab="remotes">Telecomandi</button>
     <button data-tab="detected">Rilevati</button>
     <button data-tab="log">Log</button>
+    <button data-tab="settings">Impostazioni</button>
     <button data-tab="info">Stato</button>
   </nav>
 </header>
@@ -37,6 +38,25 @@
       <button class="sec small" onclick="copyLog()">Copia</button></div>
       <div id="log"></div></div>
   </section>
+  <section id="tab-settings" class="hidden">
+    <div class="card"><h3>Token API</h3>
+      <div class="mut" id="tok-st"></div>
+      <div class="row"><input id="tok-new" type="password" placeholder="nuovo token (vuoto = nessuna protezione)" class="grow">
+        <button onclick="saveToken()">Salva</button></div>
+      <div class="mut">Con il token impostato, ogni chiamata a /api/* richiede <code>Authorization: Bearer &lt;token&gt;</code>,
+        <code>X-Api-Token: &lt;token&gt;</code> oppure <code>?token=&lt;token&gt;</code>. Il browser lo ricorda.</div></div>
+    <div class="card"><h3>Scansione BLE</h3>
+      <div class="row"><div><label>Intervallo (ms)</label><input id="sc-int" type="number" min="10" max="1000" style="width:100px"></div>
+        <div><label>Finestra (ms)</label><input id="sc-win" type="number" min="10" max="1000" style="width:100px"></div>
+        <button onclick="saveScan()" style="align-self:flex-end">Applica</button></div>
+      <div class="mut">Finestra/intervallo = percentuale di tempo in ascolto (il resto è per il Wi-Fi).</div></div>
+    <div class="card"><h3>MAC Bluetooth pubblico</h3>
+      <div class="mut">Serve solo se un telecomando "raw" usa un indirizzo di tipo <b>public</b>: l'ESP32 deve trasmettere con
+        quel MAC pubblico. Attuale: <code id="pub-addr"></code></div>
+      <div class="row"><input id="bt-mac" class="mono" placeholder="vuoto = MAC di fabbrica"><button onclick="saveMac()">Salva e riavvia</button></div></div>
+    <div id="settings-extra"></div>
+    <div class="card"><button class="dang" onclick="reboot()">Riavvia l'ESP32</button></div>
+  </section>
   <section id="tab-info" class="hidden">
     <div class="card" id="info"></div>
     <div class="card"><a href="/setup">Configurazione Wi-Fi</a></div>
@@ -46,5 +66,6 @@
 <div id="modal" class="modal hidden"><div class="card" id="modal-body"></div></div>
 <script src="app.js"></script>
 <script src="remotes.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>

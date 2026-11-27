@@ -59,6 +59,17 @@ class Hub {
 
   // ---- trasmissione
   PressStatus press(int rid, int bid, const std::string &source, std::string &err);
+
+  // Pressione per nome (API /api/press): ignora maiuscole/accenti, accetta lo slug e una parte
+  // del nome se univoca ("salotto" -> "Telecomando salotto").
+  struct PressByName {
+    PressStatus status = PressStatus::NotFound;
+    std::string error;
+    std::string remote, button;           // nomi risolti
+    std::vector<std::string> candidates;  // nomi validi (in caso di 404)
+    bool remote_found = false;
+  };
+  PressByName press_by_name(const std::string &remote, const std::string &button, const std::string &source);
   void add_press_listener(PressListener l);
 
   int64_t now() const { return clock_(); }

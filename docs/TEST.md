@@ -66,3 +66,37 @@ Dalla scheda **Stato**: memoria libera e "pacchetti persi".
 
 **Mandami**: log completo dall'apprendimento del primo pulsante fino alla prima prova, l'esito sulla lampada,
 e il JSON di `http://lampade.local/api/remotes/full`.
+
+---
+
+## Fase 3 — Endpoint `/api/press`, `/api/remotes`, token
+
+Test su PC (facoltativo): `make -C test/host` → `... controlli superati, 0 falliti`.
+
+1. Flash firmware + filesystem.
+2. Da PC (sostituisci i nomi con i tuoi):
+   ```bash
+   curl -i 'http://lampade.local/api/remotes'
+   curl -i -X POST http://lampade.local/api/press -H 'Content-Type: application/json' -d '{"remote":"salotto","button":"on"}'
+   curl -i 'http://lampade.local/api/press?remote=Telecomando%20Salotto&button=ON'
+   curl -i 'http://lampade.local/api/press?remote=telecomando-salotto&button=off'
+   curl -i 'http://lampade.local/api/press?remote=cucina&button=on'        # 404 + elenco "remotes"
+   curl -i 'http://lampade.local/api/press?remote=salotto&button=boh'      # 404 + elenco "buttons"
+   ```
+   Se hai un pulsante con accenti (es. "Luminosità su") prova `button=luminosita%20su` e `button=luminosita-su`.
+3. **409**: lancia due richieste quasi insieme:
+   `curl -s 'http://lampade.local/api/press?remote=salotto&button=on' & curl -s 'http://lampade.local/api/press?remote=salotto&button=off'`
+   → una risponde `"status":"ok"`, l'altra `"status":"busy"` (409).
+4. `GET /api/remotes` deve mostrare `last` con `"source":"api"` e, dopo qualche minuto dalla connessione Wi-Fi,
+   anche `epoch` (ora sincronizzata via SNTP).
+5. **Token**: Impostazioni → imposta un token. Poi:
+   * `curl -i 'http://lampade.local/api/remotes'` → 401
+   * `curl -i -H 'Authorization: Bearer TUO_TOKEN' 'http://lampade.local/api/remotes'` → 200
+   * `curl -i 'http://lampade.local/api/press?remote=salotto&button=on&token=TUO_TOKEN'` → 200
+   * apri la pagina da un altro browser/finestra anonima: deve chiederti il token.
+   Rimuovi il token (campo vuoto → Salva) se non ti serve.
+6. Se in fase 1 il telecomando risultava `public`: Impostazioni → MAC Bluetooth pubblico = `73:70:65:65:64:6D`
+   → Salva e riavvia. Log all'avvio: `MAC Bluetooth pubblico forzato a 73:70:65:65:64:6D: ESP_OK` e
+   `BLE pronto. Indirizzo pubblico 73:70:65:65:64:6D`. In modifica telecomando imposta tipo indirizzo `public`.
+
+**Mandami**: l'output dei `curl -i` dei punti 2-3 e le righe di log `press remote=... -> ...`.

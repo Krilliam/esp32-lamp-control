@@ -5,11 +5,22 @@ let state = {tab: localStorage.getItem('tab') || 'remotes'};
 
 function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
 
+function getToken() { try { return localStorage.getItem('token') || ''; } catch (e) { return ''; } }
+function setToken(t) { try { t ? localStorage.setItem('token', t) : localStorage.removeItem('token'); } catch (e) {} }
+let askingToken = false;
 async function api(path, opts = {}) {
   const o = {method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'), headers: {}};
-  if (opts.body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(opts.body); }
+  if (opts.raw !== undefined) o.body = opts.raw;
+  else if (opts.body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(opts.body); }
+  const tok = getToken(); if (tok) o.headers['Authorization'] = 'Bearer ' + tok;
   const r = await fetch(path, o);
   let j = null; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && !askingToken) {
+    askingToken = true;
+    const t = prompt('Questo hub è protetto da token. Inserisci il token:');
+    askingToken = false;
+    if (t !== null) { setToken(t.trim()); return api(path, opts); }
+  }
   if (!r.ok) throw Object.assign(new Error((j && j.error) || ('HTTP ' + r.status)), {status: r.status, data: j});
   return j;
 }

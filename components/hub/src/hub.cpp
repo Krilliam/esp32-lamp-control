@@ -709,4 +709,49 @@ PressStatus Hub::press(int rid, int bid, const std::string &source, std::string 
   return PressStatus::Ok;
 }
 
+// Risoluzione di un nome: esatto (slug) > parziale univoco. Ritorna l'indice o -1; ambiguous se più parziali.
+template <typename T>
+static int resolve(const std::vector<T> &items, const std::string &query, bool *ambiguous) {
+  std::string q = proto::slugify(query);
+  *ambiguous = false;
+  if (q.empty()) return -1;
+  int partial = -1, partial_count = 0;
+  for (size_t i = 0; i < items.size(); ++i) {
+    auto m = proto::match_name(q, items[i].slug);
+    if (m == proto::NameMatch::Exact) return (int) i;
+    if (m == proto::NameMatch::Partial) {
+      partial = (int) i;
+      partial_count++;
+    }
+  }
+  if (partial_count == 1) return partial;
+  if (partial_count > 1) *ambiguous = true;
+  return -1;
+}
+
+Hub::PressByName Hub::press_by_name(const std::string &remote, const std::string &button, const std::string &source) {
+  Lock l(mtx_);
+  PressByName res;
+  bool amb = false;
+  int ri = resolve(remotes_, remote, &amb);
+  if (ri < 0) {
+    res.error = amb ? "nome del telecomando ambiguo: \"" + remote + "\"" : "telecomando \"" + remote + "\" non trovato";
+    for (auto &r : remotes_) res.candidates.push_back(r.name);
+    return res;
+  }
+  Remote &r = remotes_[ri];
+  res.remote_found = true;
+  res.remote = r.name;
+  int bi = resolve(r.buttons, button, &amb);
+  if (bi < 0) {
+    res.error = amb ? "nome del pulsante ambiguo: \"" + button + "\""
+                    : "pulsante \"" + button + "\" non trovato in \"" + r.name + "\"";
+    for (auto &b : r.buttons) res.candidates.push_back(b.name);
+    return res;
+  }
+  res.button = r.buttons[bi].name;
+  res.status = press(r.id, r.buttons[bi].id, source, res.error);
+  return res;
+}
+
 }  // namespace hub

@@ -15,6 +15,7 @@
 #include "http_util.h"
 #include "platform/fs.h"
 #include "platform/logbuf.h"
+#include "platform/settings.h"
 #include "platform/wifi.h"
 #include "routes.h"
 #include "setup_page.h"
@@ -139,29 +140,41 @@ static esp_err_t h_status(httpd_req_t *req) {
   cJSON_AddStringToObject(b, "public_addr", g_ctx.radio->public_addr().str().c_str());
   cJSON_AddNumberToObject(b, "dropped", g_ctx.radio->dropped());
   cJSON_AddBoolToObject(o, "fs", platform::fs_mounted());
+  cJSON_AddBoolToObject(o, "auth_required", !platform::settings().token.empty());
+  cJSON_AddBoolToObject(o, "authorized", authorized(req));
   return send_json(req, 200, o);
 }
 
 static esp_err_t h_detected(httpd_req_t *req) {
+  if (!authorized(req)) return send_unauthorized(req);
   std::string all;
   bool show_all = query_param(req, "all", all) && all == "1";
   return send_json(req, 200, g_ctx.hub->detected_json(show_all));
 }
 
 static esp_err_t h_detected_clear(httpd_req_t *req) {
+  if (!authorized(req)) return send_unauthorized(req);
   g_ctx.hub->clear_detected();
   return send_json(req, 200, std::string("{\"ok\":true}"));
 }
 
 static esp_err_t h_log(httpd_req_t *req) {
+  if (!authorized(req)) return send_unauthorized(req);
   std::string since;
   uint32_t s = query_param(req, "since", since) ? strtoul(since.c_str(), nullptr, 10) : 0;
   return send_json(req, 200, platform::logbuf_json(s));
 }
 
-static esp_err_t h_wifi_scan(httpd_req_t *req) { return send_json(req, 200, platform::wifi_scan_json()); }
+// Il Wi-Fi si può configurare senza token solo quando l'AP di configurazione è attivo
+static bool wifi_allowed(httpd_req_t *req) { return platform::wifi_status().ap_active || authorized(req); }
+
+static esp_err_t h_wifi_scan(httpd_req_t *req) {
+  if (!wifi_allowed(req)) return send_unauthorized(req);
+  return send_json(req, 200, platform::wifi_scan_json());
+}
 
 static esp_err_t h_wifi_set(httpd_req_t *req) {
+  if (!wifi_allowed(req)) return send_unauthorized(req);
   std::string body;
   if (!read_body(req, body, 512)) return send_error(req, 400, "corpo non valido");
   cJSON *j = cJSON_Parse(body.c_str());

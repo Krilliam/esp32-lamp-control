@@ -11,6 +11,7 @@
 #include "platform/fs.h"
 #include "platform/logbuf.h"
 #include "platform/nvs_store.h"
+#include "platform/settings.h"
 #include "platform/wifi.h"
 #include "webui/server.h"
 
@@ -48,6 +49,7 @@ extern "C" void app_main(void) {
     nvs_flash_init();
   }
 
+  platform::settings_load();
   platform::fs_mount();
   platform::wifi_start("lampade");
 
@@ -55,6 +57,9 @@ extern "C" void app_main(void) {
   s_hub->begin();
 
   ble_radio::ScanParams sp;
+  sp.interval_ms = platform::settings().scan_interval;
+  sp.window_ms = platform::settings().scan_window;
+  platform::settings_apply_bt_mac();  // prima di inizializzare il Bluetooth
   if (!s_radio.begin(sp)) ESP_LOGE(TAG, "radio BLE non avviata");
   xTaskCreatePinnedToCore(hub_task, "hub", 6144, nullptr, 5, nullptr, tskNO_AFFINITY);
 

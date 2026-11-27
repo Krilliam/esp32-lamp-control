@@ -1,12 +1,44 @@
 // API REST per la pagina web: telecomandi, pulsanti, apprendimento, prova.
+#include <cstring>
 #include <vector>
+#include "ble_radio/nimble_radio.h"
+#include "esp_log.h"
 #include "http_util.h"
+#include "platform/settings.h"
+#include "platform/wifi.h"
 #include "routes.h"
+
+static const char *TAG = "api";
 
 namespace webui {
 
-bool authorized(httpd_req_t *) { return true; }
-esp_err_t send_unauthorized(httpd_req_t *req) { return send_error(req, 401, "token mancante o errato"); }
+static bool token_eq(const std::string &a, const std::string &b) {
+  if (a.size() != b.size()) return false;
+  unsigned char d = 0;
+  for (size_t i = 0; i < a.size(); ++i) d |= (unsigned char) (a[i] ^ b[i]);
+  return d == 0;
+}
+
+// Token accettato in: "Authorization: Bearer <t>", "X-Api-Token: <t>" oppure "?token=<t>"
+bool authorized(httpd_req_t *req) {
+  const std::string &tok = platform::settings().token;
+  if (tok.empty()) return true;
+  char h[96];
+  if (httpd_req_get_hdr_value_str(req, "Authorization", h, sizeof(h)) == ESP_OK) {
+    const char *v = h;
+    if (strncasecmp(v, "Bearer ", 7) == 0) v += 7;
+    if (token_eq(v, tok)) return true;
+  }
+  if (httpd_req_get_hdr_value_str(req, "X-Api-Token", h, sizeof(h)) == ESP_OK && token_eq(h, tok)) return true;
+  std::string q;
+  if (query_param(req, "token", q) && token_eq(q, tok)) return true;
+  return false;
+}
+
+esp_err_t send_unauthorized(httpd_req_t *req) {
+  httpd_resp_set_hdr(req, "WWW-Authenticate", "Bearer");
+  return send_error(req, 401, "token mancante o errato");
+}
 
 // Legge il corpo JSON; in caso di errore invia la risposta e ritorna nullptr
 static cJSON *json_body(httpd_req_t *req) {
@@ -166,7 +198,10 @@ static esp_err_t h_learn_start(httpd_req_t *req) {
   return send_json(req, 200, g_ctx.hub->learn_status_json());
 }
 
-static esp_err_t h_learn_status(httpd_req_t *req) { return send_json(req, 200, g_ctx.hub->learn_status_json()); }
+static esp_err_t h_learn_status(httpd_req_t *req) {
+  AUTH();
+  return send_json(req, 200, g_ctx.hub->learn_status_json());
+}
 
 static esp_err_t h_learn_cancel(httpd_req_t *req) {
   AUTH();
@@ -174,7 +209,119 @@ static esp_err_t h_learn_cancel(httpd_req_t *req) {
   return ok_id(req, 0);
 }
 
+// ---------------------------------------------------------------- endpoint pubblici
+
+// POST /api/press {"remote":"salotto","button":"on"}   oppure   GET /api/press?remote=salotto&button=on
+static esp_err_t h_press(httpd_req_t *req) {
+  AUTH();
+  std::string remote, button;
+  if (req->method == HTTP_POST && req->content_len > 0) {
+    cJSON *j = json_body(req);
+    if (!j) return ESP_OK;
+    const char *r = cJSON_GetStringValue(cJSON_GetObjectItem(j, "remote"));
+    const char *b = cJSON_GetStringValue(cJSON_GetObjectItem(j, "button"));
+    remote = r ? r : "";
+    button = b ? b : "";
+    cJSON_Delete(j);
+  }
+  if (remote.empty()) query_param(req, "remote", remote);
+  if (button.empty()) query_param(req, "button", button);
+  if (remote.empty() || button.empty()) return send_error(req, 400, "servono i campi \"remote\" e \"button\"");
+
+  auto res = g_ctx.hub->press_by_name(remote, button, "api");
+  cJSON *o = cJSON_CreateObject();
+  int status;
+  switch (res.status) {
+    case hub::PressStatus::Ok: status = 200; break;
+    case hub::PressStatus::NotFound: status = 404; break;
+    case hub::PressStatus::Busy: status = 409; break;
+    default: status = 500; break;
+  }
+  cJSON_AddBoolToObject(o, "ok", status == 200);
+  cJSON_AddStringToObject(o, "status", hub::press_status_text(res.status));
+  if (!res.remote.empty()) cJSON_AddStringToObject(o, "remote", res.remote.c_str());
+  if (!res.button.empty()) cJSON_AddStringToObject(o, "button", res.button.c_str());
+  if (status != 200) cJSON_AddStringToObject(o, "error", res.error.c_str());
+  if (status == 404) {
+    cJSON *arr = cJSON_AddArrayToObject(o, res.remote_found ? "buttons" : "remotes");
+    for (auto &c : res.candidates) cJSON_AddItemToArray(arr, cJSON_CreateString(c.c_str()));
+  }
+  ESP_LOGI(TAG, "press remote='%s' button='%s' -> %d %s", remote.c_str(), button.c_str(), status, res.error.c_str());
+  return send_json(req, status, o);
+}
+
+static esp_err_t h_remotes(httpd_req_t *req) {
+  AUTH();
+  return send_json(req, 200, g_ctx.hub->remotes_json(false));
+}
+
+// ---------------------------------------------------------------- impostazioni
+
+static esp_err_t h_settings_get(httpd_req_t *req) {
+  AUTH();
+  auto &s = platform::settings();
+  cJSON *o = cJSON_CreateObject();
+  cJSON_AddBoolToObject(o, "token_set", !s.token.empty());
+  cJSON_AddStringToObject(o, "bt_mac", s.bt_mac.c_str());
+  cJSON_AddStringToObject(o, "public_addr", g_ctx.radio->public_addr().str().c_str());
+  cJSON_AddNumberToObject(o, "scan_interval", s.scan_interval);
+  cJSON_AddNumberToObject(o, "scan_window", s.scan_window);
+  return send_json(req, 200, o);
+}
+
+static esp_err_t h_settings_set(httpd_req_t *req) {
+  AUTH();
+  cJSON *j = json_body(req);
+  if (!j) return ESP_OK;
+  auto &s = platform::settings();
+  bool reboot = false;
+  const cJSON *t = cJSON_GetObjectItem(j, "token");
+  if (cJSON_IsString(t)) {
+    if (strlen(t->valuestring) > 64) {
+      cJSON_Delete(j);
+      return send_error(req, 400, "token troppo lungo (max 64)");
+    }
+    s.token = t->valuestring;
+    ESP_LOGW(TAG, "token API %s", s.token.empty() ? "rimosso" : "impostato");
+  }
+  const cJSON *m = cJSON_GetObjectItem(j, "bt_mac");
+  if (cJSON_IsString(m)) {
+    hub::BdAddr a;
+    if (*m->valuestring && !hub::BdAddr::parse(m->valuestring, a)) {
+      cJSON_Delete(j);
+      return send_error(req, 400, "MAC non valido (formato AA:BB:CC:DD:EE:FF)");
+    }
+    std::string v = *m->valuestring ? a.str() : "";
+    if (v != s.bt_mac) reboot = true;
+    s.bt_mac = v;
+  }
+  const cJSON *si = cJSON_GetObjectItem(j, "scan_interval");
+  const cJSON *sw = cJSON_GetObjectItem(j, "scan_window");
+  bool scan_changed = false;
+  if (cJSON_IsNumber(si) && si->valueint >= 10 && si->valueint <= 1000) {
+    s.scan_interval = (uint16_t) si->valueint;
+    scan_changed = true;
+  }
+  if (cJSON_IsNumber(sw) && sw->valueint >= 10 && sw->valueint <= 1000) {
+    s.scan_window = (uint16_t) sw->valueint;
+    scan_changed = true;
+  }
+  if (s.scan_window > s.scan_interval) s.scan_window = s.scan_interval;
+  cJSON_Delete(j);
+  platform::settings_save();
+  if (scan_changed) g_ctx.radio->set_scan_params({s.scan_interval, s.scan_window});
+  cJSON *o = cJSON_CreateObject();
+  cJSON_AddBoolToObject(o, "ok", true);
+  cJSON_AddBoolToObject(o, "reboot_required", reboot);
+  return send_json(req, 200, o);
+}
+
 void register_api_routes() {
+  add_route("/api/press", HTTP_POST, h_press);
+  add_route("/api/press", HTTP_GET, h_press);
+  add_route("/api/remotes", HTTP_GET, h_remotes);
+  add_route("/api/settings", HTTP_GET, h_settings_get);
+  add_route("/api/settings", HTTP_POST, h_settings_set);
   add_route("/api/remotes/full", HTTP_GET, h_remotes_full);
   add_route("/api/remote/save", HTTP_POST, h_remote_save);
   add_route("/api/remote/delete", HTTP_POST, h_remote_delete);

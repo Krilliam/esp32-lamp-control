@@ -4,6 +4,7 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_sntp.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -91,7 +92,19 @@ static void stop_ap() {
   ESP_LOGI(TAG, "access point di configurazione spento");
 }
 
+static void start_sntp() {
+  static bool started = false;
+  if (started) return;
+  started = true;
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);  // Italia
+  tzset();
+  esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+  esp_sntp_setservername(0, "pool.ntp.org");
+  esp_sntp_init();
+}
+
 static void start_mdns() {
+  start_sntp();
   if (s_mdns_started) return;
   if (mdns_init() != ESP_OK) return;
   mdns_hostname_set(s_hostname);
