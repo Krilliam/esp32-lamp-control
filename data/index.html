@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hub lampade</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>💡 Hub lampade</h1><span id="hdrst" class="mut"></span>
+  <nav id="tabs">
+    <button data-tab="detected">Rilevati</button>
+    <button data-tab="log">Log</button>
+    <button data-tab="info">Stato</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-detected" class="hidden">
+    <div class="card">
+      <div class="row"><b class="grow">Telecomandi rilevati via BLE</b>
+        <label class="row" style="margin:0"><input type="checkbox" id="det-all"> tutti i dispositivi</label>
+        <button class="sec small" onclick="clearDetected()">Svuota</button></div>
+      <div class="mut">Premi un tasto del telecomando fisico: compare qui come <span class="badge new">nuovo</span>.
+        Aggiornamento automatico ogni 1,5 s.</div>
+    </div>
+    <div id="det-list"></div>
+  </section>
+  <section id="tab-log" class="hidden">
+    <div class="card"><div class="row"><b class="grow">Log</b><label class="row" style="margin:0"><input type="checkbox" id="log-follow" checked> segui</label>
+      <button class="sec small" onclick="copyLog()">Copia</button></div>
+      <div id="log"></div></div>
+  </section>
+  <section id="tab-info" class="hidden">
+    <div class="card" id="info"></div>
+    <div class="card"><a href="/setup">Configurazione Wi-Fi</a></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
