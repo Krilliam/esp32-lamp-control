@@ -316,7 +316,31 @@ static esp_err_t h_settings_set(httpd_req_t *req) {
   return send_json(req, 200, o);
 }
 
+// ---------------------------------------------------------------- fanlamp
+
+static esp_err_t h_fanlamp_info(httpd_req_t *req) {
+  AUTH();
+  std::string rid;
+  query_param(req, "remote_id", rid);
+  return send_json(req, 200, g_ctx.hub->fanlamp_info_json(atoi(rid.c_str())));
+}
+
+static esp_err_t h_fanlamp_create(httpd_req_t *req) {
+  AUTH();
+  cJSON *j = json_body(req);
+  if (!j) return ESP_OK;
+  std::string err;
+  const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(j, "name"));
+  const char *variant = cJSON_GetStringValue(cJSON_GetObjectItem(j, "variant"));
+  int id = g_ctx.hub->create_virtual_fanlamp(name ? name : "", variant ? variant : "", get_int(j, "index"), err);
+  cJSON_Delete(j);
+  if (!id) return send_error(req, 400, err.c_str());
+  return ok_id(req, id);
+}
+
 void register_api_routes() {
+  add_route("/api/fanlamp/info", HTTP_GET, h_fanlamp_info);
+  add_route("/api/fanlamp/create", HTTP_POST, h_fanlamp_create);
   add_route("/api/press", HTTP_POST, h_press);
   add_route("/api/press", HTTP_GET, h_press);
   add_route("/api/remotes", HTTP_GET, h_remotes);

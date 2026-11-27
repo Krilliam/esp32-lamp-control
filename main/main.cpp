@@ -6,7 +6,9 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_random.h"
 #include "hub/hub.h"
+#include "hub/random.h"
 #include "nvs_flash.h"
 #include "platform/fs.h"
 #include "platform/logbuf.h"
@@ -53,6 +55,7 @@ extern "C" void app_main(void) {
   platform::fs_mount();
   platform::wifi_start("lampade");
 
+  hub::random32 = esp_random;
   s_hub = new hub::Hub(s_radio, s_store, now_ms);
   s_hub->begin();
 

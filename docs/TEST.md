@@ -100,3 +100,39 @@ Test su PC (facoltativo): `make -C test/host` → `... controlli superati, 0 fal
    `BLE pronto. Indirizzo pubblico 73:70:65:65:64:6D`. In modifica telecomando imposta tipo indirizzo `public`.
 
 **Mandami**: l'output dei `curl -i` dei punti 2-3 e le righe di log `press remote=... -> ...`.
+
+---
+
+## Fase 4 — Protocollo FanLamp (FanLamp Pro / LampSmart Pro)
+
+Codec portati da ha-ble-adv (`custom_components/ble_adv/codecs/fanlamp.py`, `utils.py`, `models.py`,
+`__init__.py`) con riscontro su ESPHome `components/ble_adv_handler/fanlamp_pro.cpp`. Il test su PC
+verifica i **144 vettori** di `tests/codecs/test_fanlamp.py`:
+`make -C test/host` → `fanlamp: 38/38 vettori base ok`, `fanlamp: 106/106 vettori completi ok`.
+
+1. Flash firmware + filesystem.
+2. **Riconoscimento** — scheda Rilevati:
+   * apri l'app FanLamp Pro sul telefono e accendi/spegni una lampada: deve comparire una voce con badge
+     **FanLamp**, riga "Decodificato: fanlamp_pro_v3 cmd 0x10 (luce on) ... id 0x........ idx N tx N seed ...".
+     Annotati la variante (`fanlamp_pro_v1`/`v2`/`v3`).
+   * se hai un telecomando fisico FanLamp premi un tasto: stesso badge, variante tipo `remote_v1`/`remote_v3`.
+3. **Emulazione** (strada più semplice, nessun abbinamento): sulla voce dell'app (o del telecomando fisico)
+   **Salva come telecomando…** → poi **+ aggiungi pulsante** → `on` → Avvia → premi ON nell'app/telecomando.
+   Il riquadro deve mostrare `Comando: fanlamp_pro_v3 cmd 0x10 (luce on) ...` (salvato come comando, non raw).
+   Poi **Prova**: la lampada deve accendersi (l'ESP32 usa lo stesso id dell'app, con contatore e seed nuovi).
+   Log: `TX 'xxx / on': 1 frame ... da indirizzo ESP (random) in ~750 ms`.
+4. **Abbinamento** (l'ESP32 diventa un nuovo telecomando):
+   **Telecomandi → + Abbina l'ESP32 come nuovo telecomando** → nome, variante (quella vista al punto 2,
+   default v3) → Crea. Spegni la lampada dall'interruttore, riaccendila e **entro 5 s** premi **Abbina**.
+   Poi prova on / off / bianco freddo / bianco caldo / 50% / notte.
+   Log: `creato telecomando FanLamp virtuale [N] ... codec fanlamp_pro_v3 id 0x...`.
+   Se non si abbina: riprova 2-3 volte, poi elimina e ricrea con v2 e v1.
+5. **Apprendimento su telecomando virtuale**: + aggiungi pulsante su quello abbinato e premi un tasto
+   sull'app o sul telecomando fisico FanLamp: viene salvato il comando (qualsiasi id di origine).
+6. **+ comando predefinito**: aggiungi "luce piena" ecc.; in modifica (✎) puoi cambiare cmd/param/args.
+7. **Ultimo pulsante**: premendo i tasti del telecomando fisico salvato al punto 3, la riga
+   "Ultimo pulsante" si aggiorna.
+8. `/api/press` funziona allo stesso modo: `curl 'http://lampade.local/api/press?remote=camera&button=on'`.
+
+**Mandami**: le righe "Decodificato" dei rilevati FanLamp (app e telecomando), il log di Abbina + on/off, e
+cosa ha fatto la lampada per ciascuna variante provata.

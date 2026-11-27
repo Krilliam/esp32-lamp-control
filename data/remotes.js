@@ -58,7 +58,8 @@ function renderRemotes() {
         <span class="mut">id ${r.id} · slug <code>${esc(r.slug)}</code></span></div>`;
     h += `</div>`;
   });
-  if (edit) h += `<div class="card"><button class="sec" onclick="newRemoteModal()">+ Nuovo telecomando manuale</button></div>`;
+  if (typeof remotesFooter === 'function') h += remotesFooter(edit);
+  if (edit) h += `<div class="card"><button class="sec" onclick="newRemoteModal()">+ Nuovo telecomando manuale (raw)</button></div>`;
   el.innerHTML = h;
 }
 $('#edit-mode').onchange = () => loadRemotes(true);

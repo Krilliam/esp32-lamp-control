@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <ctime>
 #include "cJSON.h"
+#include "drivers/fanlamp_driver.h"
 #include "drivers/raw_driver.h"
+#include "hub/random.h"
+#include "protocols/fanlamp.h"
 #include "esp_log.h"
 #include "protocols/adv.h"
 #include "protocols/text.h"
@@ -42,7 +45,12 @@ const char *press_status_text(PressStatus s) {
   }
 }
 
+static uint32_t default_random() { return (uint32_t) rand() ^ ((uint32_t) rand() << 16); }
+uint32_t (*random32)() = default_random;
+
 Hub::Hub(IRadio &radio, IKeyValueStore &store, Clock clock) : radio_(radio), store_(store), clock_(std::move(clock)) {
+  // L'ordine conta: prima i protocolli riconoscibili, "raw" accetta qualunque advertising non connettibile
+  drivers_.emplace_back(new FanlampDriver());
   drivers_.emplace_back(new RawDriver());
 }
 
@@ -182,8 +190,15 @@ void Hub::process_adv(const AdvPacket &p) {
   e->summary = rec.summary;
   e->saved_remote = owner ? owner->id : 0;
 
-  // Apprendimento in corso per questo telecomando?
-  if ((learn_.phase == Learn::Waiting || learn_.phase == Learn::Capturing) && owner && owner->id == learn_.rid) {
+  // Apprendimento in corso per questo telecomando? Un telecomando FanLamp "virtuale" (abbinato
+  // dall'ESP32) può imparare i comandi da qualunque telecomando/app FanLamp.
+  bool learning = learn_.phase == Learn::Waiting || learn_.phase == Learn::Capturing;
+  bool for_learn = learning && owner && owner->id == learn_.rid;
+  if (learning && !for_learn && rec.protocol == "fanlamp") {
+    Remote *lr = find(learn_.rid);
+    for_learn = lr && lr->protocol == "fanlamp" && lr->fl_virtual;
+  }
+  if (for_learn) {
     if (learn_.phase == Learn::Waiting) {
       // Inizia solo con una raffica NUOVA (evita la coda di una pressione precedente)
       if (p.t_ms - learn_.prev_ms > Detector::PRESS_GAP_MS && p.t_ms >= learn_.start_ms) {
@@ -752,6 +767,56 @@ Hub::PressByName Hub::press_by_name(const std::string &remote, const std::string
   res.button = r.buttons[bi].name;
   res.status = press(r.id, r.buttons[bi].id, source, res.error);
   return res;
+}
+
+// ------------------------------------------------------------------ fanlamp
+
+int Hub::create_virtual_fanlamp(const std::string &name, const std::string &variant, int index, std::string &err) {
+  Lock l(mtx_);
+  std::string slug = proto::slugify(name);
+  if (slug.empty() || name_taken(slug, 0)) {
+    err = "nome vuoto o già usato";
+    return 0;
+  }
+  Remote r;
+  r.name = name;
+  r.slug = slug;
+  if (!FanlampDriver::make_virtual(r, variant.empty() ? "fanlamp_pro_v3" : variant, (uint8_t) (index & 0xFF), err))
+    return 0;
+  for (auto &b : r.buttons) b.slug = proto::slugify(b.name);
+  r.id = next_id_++;
+  remotes_.push_back(r);
+  save_remote(r);
+  save_meta();
+  ESP_LOGI(TAG, "creato telecomando FanLamp virtuale [%d] '%s' codec %s id 0x%08lX indice %u", r.id, r.name.c_str(),
+           r.codec.c_str(), (unsigned long) r.fl_id, r.fl_index);
+  return r.id;
+}
+
+std::string Hub::fanlamp_info_json(int rid) {
+  Lock l(mtx_);
+  cJSON *o = cJSON_CreateObject();
+  cJSON *vs = cJSON_AddArrayToObject(o, "variants");
+  size_t n;
+  const proto::fanlamp::Variant *v = proto::fanlamp::variants(&n);
+  for (size_t i = 0; i < n; ++i) {
+    const proto::fanlamp::Codec *c = proto::fanlamp::find_codec(v[i].codec_id);
+    cJSON *vo = cJSON_CreateObject();
+    cJSON_AddStringToObject(vo, "name", v[i].name);
+    cJSON_AddStringToObject(vo, "label", v[i].label);
+    cJSON_AddBoolToObject(vo, "encodable", c && c->encodable);
+    cJSON_AddItemToArray(vs, vo);
+  }
+  Remote *r = find(rid);
+  if (r && r->protocol == "fanlamp") {
+    cJSON *ps = cJSON_AddArrayToObject(o, "presets");
+    for (auto &b : FanlampDriver::presets(*r)) {
+      cJSON *bo = button_to_json(*r, b);
+      cJSON_AddStringToObject(bo, "cmd_name", proto::fanlamp::cmd_name(b.cmd.cmd));
+      cJSON_AddItemToArray(ps, bo);
+    }
+  }
+  return print(o);
 }
 
 }  // namespace hub

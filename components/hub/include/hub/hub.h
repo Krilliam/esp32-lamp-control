@@ -52,6 +52,10 @@ class Hub {
   bool delete_button(int rid, int bid);
   bool reorder_buttons(int rid, const std::vector<int> &ids);
 
+  // ---- fanlamp
+  int create_virtual_fanlamp(const std::string &name, const std::string &variant, int index, std::string &err);
+  std::string fanlamp_info_json(int rid);  // varianti disponibili + comandi predefiniti per il telecomando
+
   // ---- apprendimento
   bool learn_start(int rid, int bid, const std::string &name, std::string &err);
   std::string learn_status_json();
