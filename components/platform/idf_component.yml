@@ -1,0 +1,5 @@
+## Dipendenze dal registro componenti Espressif (scaricate automaticamente da PlatformIO / idf.py)
+dependencies:
+  idf: ">=5.3"
+  espressif/mdns: "^1.8.0"
+  joltwallet/littlefs: "^1.16.0"

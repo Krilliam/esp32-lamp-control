@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hub lampade</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>💡 Hub lampade</h1><span id="hdrst" class="mut"></span>
+  <nav id="tabs">
+    <button data-tab="remotes">Telecomandi</button>
+    <button data-tab="detected">Rilevati</button>
+    <button data-tab="log">Log</button>
+    <button data-tab="diag">Diagnostica</button>
+    <button data-tab="settings">Impostazioni</button>
+    <button data-tab="info">Stato</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-remotes" class="hidden">
+    <div class="row"><span class="grow mut" id="rem-hint"></span>
+      <label class="row" style="margin:0"><input type="checkbox" id="edit-mode"> modifica</label></div>
+    <div id="rem-list"></div>
+  </section>
+  <section id="tab-detected" class="hidden">
+    <div class="card">
+      <div class="row"><b class="grow">Telecomandi rilevati via BLE</b>
+        <label class="row" style="margin:0"><input type="checkbox" id="det-all"> tutti i dispositivi</label>
+        <button class="sec small" onclick="clearDetected()">Svuota</button></div>
+      <div class="mut">Premi un tasto del telecomando fisico: compare qui come <span class="badge new">nuovo</span>.
+        Aggiornamento automatico ogni 1,5 s.</div>
+    </div>
+    <div id="det-list"></div>
+  </section>
+  <section id="tab-log" class="hidden">
+    <div class="card"><div class="row"><b class="grow">Log</b><label class="row" style="margin:0"><input type="checkbox" id="log-follow" checked> segui</label>
+      <button class="sec small" onclick="copyLog()">Copia</button></div>
+      <div id="log"></div></div>
+  </section>
+  <section id="tab-diag" class="hidden">
+    <div class="card"><h3>Sorgente da analizzare</h3>
+      <div class="row"><select id="dg-src" class="grow"></select><button onclick="diagWatch()">Registra</button>
+        <button class="sec small" onclick="diagSources()">↻</button></div>
+      <div class="mut">Registra ogni raffica (pressione) della sorgente scelta. Premi più volte lo <b>stesso</b> tasto,
+        poi tasti <b>diversi</b>: i byte che cambiano vengono evidenziati.
+        <span class="bytes"><span class="d1">giallo</span></span> = diverso dalla pressione precedente,
+        <span class="bytes"><span class="d2">blu</span></span> = diverso tra i pulsanti salvati.</div></div>
+    <div class="card" id="dg-analysis"></div>
+    <div class="card"><h3>Pressioni registrate</h3><div id="dg-hist" class="mut">Nessuna sorgente in registrazione.</div></div>
+    <div class="card" id="dg-buttons"></div>
+    <div class="card"><h3>Prova strategie di trasmissione</h3>
+      <label>Pacchetto (advertising completo, hex) — tocca "usa" su una riga sopra per copiarlo</label>
+      <textarea id="dg-adv" class="mono" rows="2" style="width:100%"></textarea>
+      <div class="row">
+        <div><label>Strategia</label><select id="dg-strat"><option value="exact">replay esatto</option><option value="inc">replay con byte incrementato</option></select></div>
+        <div><label>Indice byte</label><input id="dg-idx" type="number" min="0" max="30" style="width:70px"></div>
+        <div><label>Passo</label><input id="dg-step" type="number" value="1" style="width:60px"></div>
+        <div><label>Durata (ms)</label><input id="dg-dur" type="number" value="400" style="width:80px"></div>
+        <div><label>Intervallo (ms)</label><input id="dg-int" type="number" value="20" style="width:70px"></div></div>
+      <label class="row"><input type="checkbox" id="dg-clone" checked> clona l'indirizzo sorgente <input id="dg-addr" class="mono" placeholder="73:70:65:65:64:6D" style="width:170px">
+        <select id="dg-atype"><option>random</option><option>public</option></select></label>
+      <div class="row" style="margin-top:8px"><button onclick="diagSend()">Invia</button><span class="mut" id="dg-sent"></span></div>
+      <div id="dg-save"></div></div>
+  </section>
+  <section id="tab-settings" class="hidden">
+    <div class="card"><h3>Token API</h3>
+      <div class="mut" id="tok-st"></div>
+      <div class="row"><input id="tok-new" type="password" placeholder="nuovo token (vuoto = nessuna protezione)" class="grow">
+        <button onclick="saveToken()">Salva</button></div>
+      <div class="mut">Con il token impostato, ogni chiamata a /api/* richiede <code>Authorization: Bearer &lt;token&gt;</code>,
+        <code>X-Api-Token: &lt;token&gt;</code> oppure <code>?token=&lt;token&gt;</code>. Il browser lo ricorda.</div></div>
+    <div class="card"><h3>Scansione BLE</h3>
+      <div class="row"><div><label>Intervallo (ms)</label><input id="sc-int" type="number" min="10" max="1000" style="width:100px"></div>
+        <div><label>Finestra (ms)</label><input id="sc-win" type="number" min="10" max="1000" style="width:100px"></div>
+        <button onclick="saveScan()" style="align-self:flex-end">Applica</button></div>
+      <div class="mut">Finestra/intervallo = percentuale di tempo in ascolto (il resto è per il Wi-Fi).</div></div>
+    <div class="card"><h3>MAC Bluetooth pubblico</h3>
+      <div class="mut">Serve solo se un telecomando "raw" usa un indirizzo di tipo <b>public</b>: l'ESP32 deve trasmettere con
+        quel MAC pubblico. Attuale: <code id="pub-addr"></code></div>
+      <div class="row"><input id="bt-mac" class="mono" placeholder="vuoto = MAC di fabbrica"><button onclick="saveMac()">Salva e riavvia</button></div></div>
+    <div class="card"><h3>Backup configurazione</h3>
+      <div class="row"><button onclick="exportCfg()">Esporta JSON</button>
+        <input type="file" id="imp-file" accept=".json,application/json">
+        <select id="imp-mode"><option value="merge">aggiungi</option><option value="replace">sostituisci tutto</option></select>
+        <button class="sec" onclick="importCfg()">Importa</button></div>
+      <div class="mut">Il backup contiene telecomandi e pulsanti (non Wi-Fi né token).</div></div>
+    <div class="card"><h3>Aggiornamento (OTA)</h3>
+      <div class="row"><label style="margin:0">Firmware (.bin)</label><input type="file" id="ota-fw" accept=".bin"><button onclick="otaUpload('fw')">Carica firmware</button></div>
+      <div class="row"><label style="margin:0">Pagina web (littlefs.bin)</label><input type="file" id="ota-fs" accept=".bin"><button class="sec" onclick="otaUpload('fs')">Carica filesystem</button></div>
+      <progress id="ota-prog" value="0" max="100" style="width:100%;display:none"></progress><div id="ota-msg" class="mut"></div>
+      <div class="mut">PlatformIO: firmware in <code>.pio/build/esp32dev/firmware.bin</code>; filesystem con
+        <code>pio run -t buildfs</code> → <code>.pio/build/esp32dev/littlefs.bin</code>. Con rollback: se il nuovo
+        firmware non resta acceso 30 s, al riavvio torna il precedente.</div></div>
+    <div class="card"><h3>Ripristino</h3><button class="dang" onclick="resetCfg()">Cancella tutti i telecomandi</button></div>
+    <div class="card"><button class="dang" onclick="reboot()">Riavvia l'ESP32</button></div>
+  </section>
+  <section id="tab-info" class="hidden">
+    <div class="card" id="info"></div>
+    <div class="card"><a href="/setup">Configurazione Wi-Fi</a></div>
+  </section>
+</main>
+<div id="toast"></div>
+<div id="modal" class="modal hidden"><div class="card" id="modal-body"></div></div>
+<script src="app.js"></script>
+<script src="remotes.js"></script>
+<script src="settings.js"></script>
+<script src="fanlamp.js"></script>
+<script src="diag.js"></script>
+</body>
+</html>
