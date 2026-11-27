@@ -1,37 +1,103 @@
 #pragma once
 // Logica applicativa dell'hub telecomandi: indipendente dall'hardware.
-// Riceve i pacchetti dalla radio (process_adv), mantiene l'elenco dei rilevati,
-// e (dalle fasi successive) telecomandi salvati, apprendimento, trasmissione.
+// - riceve i pacchetti dalla radio (process_adv) e li fa riconoscere ai driver di protocollo
+// - mantiene i "rilevati", i telecomandi salvati, l'ultimo pulsante premuto
+// - gestisce apprendimento e trasmissione (press)
+// Tutti i metodi pubblici sono thread-safe.
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "hub/detector.h"
+#include "hub/driver.h"
+#include "hub/model.h"
 #include "hub/radio.h"
+#include "hub/store.h"
+
+struct cJSON;
 
 namespace hub {
 
 using Clock = std::function<int64_t()>;  // ms dall'avvio
 
+enum class PressStatus { Ok, NotFound, Busy, Error };
+
+// Notifica "pulsante premuto" (dal telecomando fisico o via rete). Servirà per Matter/sincronizzazione.
+using PressListener = std::function<void(const Remote &, const Button &, const std::string &source)>;
+
 class Hub {
  public:
-  Hub(IRadio &radio, Clock clock) : radio_(radio), clock_(std::move(clock)) {}
+  Hub(IRadio &radio, IKeyValueStore &store, Clock clock);
+  ~Hub();
 
-  // Chiamata dal task che svuota la coda della radio (mai dal callback BLE).
+  void begin();  // carica la configurazione
   void process_adv(const AdvPacket &p);
-  // Da chiamare periodicamente (~100 ms): timeout apprendimento, salvataggi differiti.
-  void tick();
+  void tick();   // ~ogni 100 ms
 
+  // ---- rilevati
   std::string detected_json(bool all);
   void clear_detected();
+
+  // ---- telecomandi / pulsanti (i metodi ritornano false / 0 e riempiono err in caso di errore)
+  std::string remotes_json(bool full);
+  std::string remote_json(int id);
+  int create_remote_from_detected(const std::string &key, const std::string &name, std::string &err);
+  int create_remote(const cJSON *body, std::string &err);
+  bool update_remote(int id, const cJSON *body, std::string &err);
+  bool delete_remote(int id);
+  bool reorder_remotes(const std::vector<int> &ids);
+  int add_button(int rid, const cJSON *body, std::string &err);
+  bool update_button(int rid, int bid, const cJSON *body, std::string &err);
+  bool delete_button(int rid, int bid);
+  bool reorder_buttons(int rid, const std::vector<int> &ids);
+
+  // ---- apprendimento
+  bool learn_start(int rid, int bid, const std::string &name, std::string &err);
+  std::string learn_status_json();
+  void learn_cancel();
+
+  // ---- trasmissione
+  PressStatus press(int rid, int bid, const std::string &source, std::string &err);
+  void add_press_listener(PressListener l);
 
   int64_t now() const { return clock_(); }
 
  private:
+  struct Learn {
+    enum Phase { Idle, Waiting, Capturing, Done, Timeout, Failed } phase = Idle;
+    int rid = 0, bid = 0, result_bid = 0;
+    std::string name, msg;
+    int64_t start_ms = 0, prev_ms = 0;
+    Capture cap;
+    uint32_t seq = 0;
+  };
+
+  ProtocolDriver *driver(const std::string &protocol);
+  Remote *find(int id);
+  bool name_taken(const std::string &slug, int except_id);
+  void finish_learn();
+  void record_press(Remote &r, Button &b, const std::string &source);
+  void save_remote(const Remote &r);
+  void save_meta();
+  void save_last();
+  void load_last();
+
   IRadio &radio_;
+  IKeyValueStore &store_;
   Clock clock_;
   std::recursive_mutex mtx_;
+  std::vector<std::unique_ptr<ProtocolDriver>> drivers_;
+  std::vector<Remote> remotes_;
+  int next_id_ = 1;
   Detector detector_;
+  Learn learn_;
+  std::vector<PressListener> listeners_;
+  bool last_dirty_ = false;
+  int64_t last_saved_ms_ = 0;
   uint32_t adv_count_ = 0;
 };
+
+const char *press_status_text(PressStatus s);
 
 }  // namespace hub

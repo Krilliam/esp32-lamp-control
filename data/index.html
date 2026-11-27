@@ -10,12 +10,18 @@
 <header>
   <h1>💡 Hub lampade</h1><span id="hdrst" class="mut"></span>
   <nav id="tabs">
+    <button data-tab="remotes">Telecomandi</button>
     <button data-tab="detected">Rilevati</button>
     <button data-tab="log">Log</button>
     <button data-tab="info">Stato</button>
   </nav>
 </header>
 <main>
+  <section id="tab-remotes" class="hidden">
+    <div class="row"><span class="grow mut" id="rem-hint"></span>
+      <label class="row" style="margin:0"><input type="checkbox" id="edit-mode"> modifica</label></div>
+    <div id="rem-list"></div>
+  </section>
   <section id="tab-detected" class="hidden">
     <div class="card">
       <div class="row"><b class="grow">Telecomandi rilevati via BLE</b>
@@ -37,6 +43,8 @@
   </section>
 </main>
 <div id="toast"></div>
+<div id="modal" class="modal hidden"><div class="card" id="modal-body"></div></div>
 <script src="app.js"></script>
+<script src="remotes.js"></script>
 </body>
 </html>

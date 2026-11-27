@@ -35,3 +35,34 @@ monitor aperto) oppure usa la scheda **Log → Copia** nella pagina web.
 **Mandami**: lo screenshot (o il testo) della scheda del telecomando GM-2.4G dopo 3 pressioni dello
 stesso tasto e dopo 1 pressione di 3 tasti diversi (annotando quale tasto), più il log dall'avvio.
 Dalla scheda **Stato**: memoria libera e "pacchetti persi".
+
+---
+
+## Fase 2 — Telecomandi e pulsanti salvati, apprendimento, trasmissione raw
+
+1. Flash firmware + filesystem (`upload` e `uploadfs`: la pagina è cambiata).
+2. **Rilevati** → sulla scheda del GM-2.4G premi **Salva come telecomando…** → nome `Telecomando salotto`.
+   Log: `salvato telecomando [1] 'Telecomando salotto' (raw 73:70:65:65:64:6D)`.
+3. **Telecomandi** → **+ aggiungi pulsante** → nome `on` → **Avvia** → entro 20 s premi ON sul telecomando.
+   Il riquadro deve diventare ✅ con "N pacchetti in X ms, K payload distinti" e i frame catturati.
+   Log: `apprendimento avviato`, `apprendimento: raffica iniziata`, `pulsante 'on' appreso: ...`, `frame ...`.
+   Ripeti per `off` e per gli altri tasti che ti interessano.
+4. **Prova** (o tocca il pulsante): la lampada deve reagire. Nel log devi vedere
+   `indirizzo random del controller = 73:70:65:65:64:6D (resolvable-private)` (solo la prima volta) e
+   `TX 'Telecomando salotto / on': 1 frame, 1 ripetizioni, intervallo 20 ms, da 73:70:65:65:64:6D (random) in ~400 ms`.
+   * Errore `LE_Set_Random_Address rifiutato dal controller` → mandami il log: è il punto critico.
+   * Se il telecomando era di tipo **public** (fase 1) la trasmissione dà errore: dimmelo, nella fase 3
+     c'è l'impostazione per usare quell'indirizzo come MAC Bluetooth dell'ESP32.
+5. **Verifica con nRF Connect** (fondamentale se la lampada non reagisce): avvia lo scanner sul telefono, premi
+   "on" dalla pagina e controlla che compaia `73:70:65:65:64:6D` con lo stesso manufacturer data (FFF0 …)
+   e flags `0x1A` dell'originale. Mandami uno screenshot dell'originale e di quello dell'ESP32.
+6. Se la lampada non reagisce, in **modifica** → ✎ sul pulsante prova in quest'ordine e dimmi cosa succede:
+   durata 800 ms; durata 1500 ms; intervallo 30 ms; ripetizioni 3 con pausa 150 ms.
+7. Premi un tasto sul **telecomando fisico**: sotto il nome del telecomando deve comparire
+   "Ultimo pulsante: on (telecomando fisico)".
+8. Modalità **modifica**: rinomina telecomando e pulsanti, spostali (◀ ▶ ▲ ▼), elimina un pulsante,
+   poi **riavvia** l'ESP32: tutto deve essere ancora lì (log: `caricati 1 telecomandi` + elenco).
+9. Premi due pulsanti in rapida successione: il secondo deve dare "Trasmissione già in corso" (409).
+
+**Mandami**: log completo dall'apprendimento del primo pulsante fino alla prima prova, l'esito sulla lampada,
+e il JSON di `http://lampade.local/api/remotes/full`.

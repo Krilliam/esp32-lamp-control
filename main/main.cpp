@@ -10,12 +10,14 @@
 #include "nvs_flash.h"
 #include "platform/fs.h"
 #include "platform/logbuf.h"
+#include "platform/nvs_store.h"
 #include "platform/wifi.h"
 #include "webui/server.h"
 
 static const char *TAG = "main";
 
 static ble_radio::NimbleRadio s_radio;
+static platform::NvsStore s_store("hub");
 static hub::Hub *s_hub = nullptr;
 
 static int64_t now_ms() { return esp_timer_get_time() / 1000; }
@@ -49,7 +51,8 @@ extern "C" void app_main(void) {
   platform::fs_mount();
   platform::wifi_start("lampade");
 
-  s_hub = new hub::Hub(s_radio, now_ms);
+  s_hub = new hub::Hub(s_radio, s_store, now_ms);
+  s_hub->begin();
 
   ble_radio::ScanParams sp;
   if (!s_radio.begin(sp)) ESP_LOGE(TAG, "radio BLE non avviata");

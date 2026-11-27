@@ -1,7 +1,7 @@
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let state = {tab: localStorage.getItem('tab') || 'detected'};
+let state = {tab: localStorage.getItem('tab') || 'remotes'};
 
 function toast(msg, ms = 2500) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
 
@@ -76,9 +76,13 @@ async function loadInfo() {
 
 // ---------------------------------------------------------------- ciclo
 const loaders = {detected: loadDetected, log: loadLog, info: loadInfo};
-async function refresh() { try { await (loaders[state.tab] || (() => {}))(); } catch (e) { console.warn(e); } }
+async function refresh() {
+  if (state.busyUI) return;  // non ridisegnare mentre un modale è aperto
+  try { await (loaders[state.tab] || (() => {}))(); } catch (e) { console.warn(e); }
+}
+function openModal(html) { $('#modal-body').innerHTML = html; $('#modal').classList.remove('hidden'); state.busyUI = true; }
+function closeModal() { $('#modal').classList.add('hidden'); state.busyUI = false; if (state.onClose) { const f = state.onClose; state.onClose = null; f(); } refresh(); }
 setInterval(refresh, 1500);
 setInterval(() => loadInfo().catch(() => {}), 10000);
 $('#det-all').onchange = loadDetected;
-showTab(state.tab);
-loadInfo().catch(() => {});
+window.addEventListener('load', () => { showTab(state.tab); loadInfo().catch(() => {}); });
