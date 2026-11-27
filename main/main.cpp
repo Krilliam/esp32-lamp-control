@@ -3,6 +3,7 @@
 #include "ble_radio/nimble_radio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -29,12 +30,18 @@ static int64_t now_ms() { return esp_timer_get_time() / 1000; }
 static void hub_task(void *) {
   hub::AdvPacket p;
   int64_t last_tick = 0;
+  bool marked_valid = false;
   for (;;) {
     if (s_radio.receive(p, pdMS_TO_TICKS(50))) s_hub->process_adv(p);
     int64_t t = now_ms();
     if (t - last_tick >= 100) {
       s_hub->tick();
       last_tick = t;
+    }
+    // Dopo 30 s di funzionamento il firmware è considerato buono (annulla il rollback OTA)
+    if (!marked_valid && t > 30000) {
+      esp_ota_mark_app_valid_cancel_rollback();
+      marked_valid = true;
     }
   }
 }

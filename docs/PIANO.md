@@ -91,3 +91,21 @@ Separato da LittleFS: ricaricare la pagina web (`uploadfs`) non cancella la conf
 5. Diagnostica byte, strategie alternative, OTA firmware+pagina, export/import, rifiniture.
 
 Le istruzioni di test dopo ogni fase sono in `docs/TEST.md`.
+
+## 6. Verso Matter (ESP32-S3 N16R8)
+
+Già pronto:
+
+* `pio run -e esp32-s3-n16r8` (o `idf.py set-target esp32s3 && idf.py build`) compila lo stesso firmware
+  per l'S3 con PSRAM octal e partizioni da 16 MB (`partitions_16MB.csv`, con spazio per `fctry`).
+* L'hub espone tutto ciò che serve a un bridge: `Hub::remotes_json()`, `Hub::press()`/`press_by_name()` e
+  `Hub::add_press_listener()` (notifica ogni pressione, anche dal telecomando fisico → stato).
+* Stack BLE: NimBLE, lo stesso usato da esp-matter per il commissioning.
+
+Passi previsti:
+
+1. Aggiungere esp-matter come dipendenza (`idf_component.yml` o `EXTRA_COMPONENT_DIRS`), build con `idf.py`.
+2. Nuovo componente `components/matter_bridge`: un endpoint "Aggregator" + un endpoint per telecomando
+   (On/Off Light o Extended Color Light) che chiama `hub.press()` e aggiorna gli attributi dai press listener.
+3. Coordinare la radio: durante il commissioning BLE di Matter mettere in pausa la scansione/trasmissione
+   (il backend `ble_radio` andrà condiviso con lo stack CHIP invece di inizializzare NimBLE da solo).

@@ -338,7 +338,74 @@ static esp_err_t h_fanlamp_create(httpd_req_t *req) {
   return ok_id(req, id);
 }
 
+// ---------------------------------------------------------------- diagnostica
+
+static esp_err_t h_diag_watch(httpd_req_t *req) {
+  AUTH();
+  cJSON *j = json_body(req);
+  if (!j) return ESP_OK;
+  const char *key = cJSON_GetStringValue(cJSON_GetObjectItem(j, "key"));
+  g_ctx.hub->diag_watch(key ? key : "");
+  cJSON_Delete(j);
+  return ok_id(req, 0);
+}
+
+static esp_err_t h_diag_history(httpd_req_t *req) {
+  AUTH();
+  return send_json(req, 200, g_ctx.hub->diag_json());
+}
+
+static esp_err_t h_diag_send(httpd_req_t *req) {
+  AUTH();
+  cJSON *j = json_body(req);
+  if (!j) return ESP_OK;
+  std::string err;
+  auto st = g_ctx.hub->diag_send(j, err);
+  cJSON_Delete(j);
+  if (st != hub::PressStatus::Ok) return send_error(req, press_http_status(st), err.c_str());
+  return ok_id(req, 0);
+}
+
+// ---------------------------------------------------------------- backup
+
+static esp_err_t h_export(httpd_req_t *req) {
+  AUTH();
+  httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"lampade-backup.json\"");
+  return send_json(req, 200, g_ctx.hub->export_json());
+}
+
+static esp_err_t h_import(httpd_req_t *req) {
+  AUTH();
+  std::string mode;
+  bool replace = query_param(req, "mode", mode) && mode == "replace";
+  std::string body;
+  if (!read_body(req, body, 60000)) return send_error(req, 413, "file troppo grande");
+  cJSON *j = cJSON_Parse(body.c_str());
+  if (!j) return send_error(req, 400, "JSON non valido");
+  std::string err;
+  int n = 0;
+  bool ok = g_ctx.hub->import_json(j, replace, err, &n);
+  cJSON_Delete(j);
+  if (!ok) return send_error(req, 400, err.c_str());
+  cJSON *o = cJSON_CreateObject();
+  cJSON_AddBoolToObject(o, "ok", true);
+  cJSON_AddNumberToObject(o, "imported", n);
+  return send_json(req, 200, o);
+}
+
+static esp_err_t h_reset(httpd_req_t *req) {
+  AUTH();
+  g_ctx.hub->factory_reset();
+  return ok_id(req, 0);
+}
+
 void register_api_routes() {
+  add_route("/api/diag/watch", HTTP_POST, h_diag_watch);
+  add_route("/api/diag/history", HTTP_GET, h_diag_history);
+  add_route("/api/diag/send", HTTP_POST, h_diag_send);
+  add_route("/api/config/export", HTTP_GET, h_export);
+  add_route("/api/config/import", HTTP_POST, h_import);
+  add_route("/api/config/reset", HTTP_POST, h_reset);
   add_route("/api/fanlamp/info", HTTP_GET, h_fanlamp_info);
   add_route("/api/fanlamp/create", HTTP_POST, h_fanlamp_create);
   add_route("/api/press", HTTP_POST, h_press);

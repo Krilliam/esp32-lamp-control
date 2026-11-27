@@ -56,6 +56,17 @@ class Hub {
   int create_virtual_fanlamp(const std::string &name, const std::string &variant, int index, std::string &err);
   std::string fanlamp_info_json(int rid);  // varianti disponibili + comandi predefiniti per il telecomando
 
+  // ---- diagnostica: registra tutte le raffiche di una sorgente (chiave dei rilevati)
+  void diag_watch(const std::string &key);
+  std::string diag_json();
+  // Trasmissione di prova di un pacchetto arbitrario: {adv, remote_id?|address+addr_type, clone, duration, interval, repeats, gap}
+  PressStatus diag_send(const cJSON *body, std::string &err);
+
+  // ---- backup
+  std::string export_json();
+  bool import_json(const cJSON *body, bool replace, std::string &err, int *count);
+  void factory_reset();
+
   // ---- apprendimento
   bool learn_start(int rid, int bid, const std::string &name, std::string &err);
   std::string learn_status_json();
@@ -108,6 +119,15 @@ class Hub {
   Detector detector_;
   Learn learn_;
   std::vector<PressListener> listeners_;
+  struct DiagBurst {
+    int64_t t_ms = 0, last_ms = 0;
+    uint32_t packets = 0;
+    int8_t rssi = 0;
+    std::vector<proto::Bytes> frames;
+    std::string decoded;
+  };
+  std::string diag_key_;
+  std::vector<DiagBurst> diag_;
   bool last_dirty_ = false;
   int64_t last_saved_ms_ = 0;
   uint32_t adv_count_ = 0;

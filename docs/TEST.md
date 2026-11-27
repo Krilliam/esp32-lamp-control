@@ -136,3 +136,33 @@ verifica i **144 vettori** di `tests/codecs/test_fanlamp.py`:
 
 **Mandami**: le righe "Decodificato" dei rilevati FanLamp (app e telecomando), il log di Abbina + on/off, e
 cosa ha fatto la lampada per ciascuna variante provata.
+
+---
+
+## Fase 5 — Diagnostica, OTA, backup, rifiniture
+
+1. Flash firmware + filesystem (l'ultima volta via USB; da qui in poi puoi usare l'OTA).
+2. **Diagnostica** (telecomando raw GM-2.4G):
+   * scegli `★ Telecomando salotto (raw:73:70:65:65:64:6D)` → **Registra**;
+   * premi **3 volte lo stesso tasto**, poi **3 tasti diversi** una volta ciascuno;
+   * la tabella mostra ogni pressione con i byte in giallo dove cambiano rispetto alla precedente, la colonna
+     "pulsante" indica il pulsante salvato più simile; il riquadro **Analisi** riassume quali byte cambiano
+     tra pulsanti (comando) e tra pressioni dello stesso pulsante (contatore).
+   * **Prova strategie**: "usa" su una riga → *replay esatto* → Invia; poi *replay con byte incrementato*
+     (l'indice viene proposto dall'analisi) → Invia più volte. Prova anche togliendo "clona l'indirizzo".
+     Annota quale combinazione accende/spegne la lampada. Se funziona solo l'incremento, **Salva** la
+     strategia nel pulsante.
+   * Log: `diagnostica: registrazione di raw:...`, `diagnostica: invio ... (73:70:65:65:64:6D)`.
+3. **Backup**: Impostazioni → **Esporta JSON** (scarica il file). Cancella un pulsante, poi **Importa** il file
+   in modalità "sostituisci tutto": torna tutto come prima (log `importati N telecomandi (sostituzione)`).
+4. **OTA firmware**: `pio run -e esp32dev` → Impostazioni → Aggiornamento → scegli
+   `.pio/build/esp32dev/firmware.bin` → Carica firmware. Barra di avanzamento, poi riavvio automatico.
+   Log: `aggiornamento firmware: ... byte su 'ota_1'`, `10%` … `100%`, `firmware aggiornato, riavvio`.
+   Dopo il riavvio (seriale): `Hub telecomandi lampade 1.0.0`.
+5. **OTA pagina web**: `pio run -e esp32dev -t buildfs` → carica `.pio/build/esp32dev/littlefs.bin`
+   con "Carica filesystem" → ricarica la pagina. I telecomandi restano (sono in NVS, non in LittleFS).
+6. **Captive portal di recupero**: spegni il router (o cambia password): dopo 5 tentativi falliti
+   l'ESP32 riapre `Lampade-Setup-XXXX` continuando a riprovare la rete salvata.
+7. Stato: dopo qualche ora di funzionamento controlla in **Stato** memoria libera minima e pacchetti persi.
+
+**Mandami**: lo screenshot della Diagnostica dopo il punto 2 (con l'analisi) e l'esito delle strategie.

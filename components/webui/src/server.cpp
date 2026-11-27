@@ -235,6 +235,7 @@ bool start(const Context &ctx) {
   add_route("/api/wifi", HTTP_POST, h_wifi_set);
   add_route("/api/reboot", HTTP_POST, h_reboot);
   register_api_routes();  // telecomandi, pulsanti, press, ... (routes_api.cpp)
+  register_ota_routes();
   add_route("/setup", HTTP_GET, h_setup);
   add_route("/generate_204", HTTP_GET, h_captive_probe);
   add_route("/hotspot-detect.html", HTTP_GET, h_captive_probe);

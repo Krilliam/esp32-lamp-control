@@ -31,6 +31,16 @@ static std::string print(cJSON *o) {
   return out;
 }
 
+// Chiave della voce "rilevati" corrispondente a un telecomando salvato (stesso formato dei driver)
+static std::string remote_key(const Remote &r) {
+  if (r.protocol == "fanlamp") {
+    char k[96];
+    snprintf(k, sizeof(k), "fanlamp:%s:%08lX:%u", r.codec.c_str(), (unsigned long) r.fl_id, r.fl_index);
+    return k;
+  }
+  return r.has_addr ? "raw:" + r.addr.str() : "";
+}
+
 static int64_t epoch_now() {
   time_t t = time(nullptr);
   return t > 1700000000 ? (int64_t) t : 0;  // 0 se l'ora non è sincronizzata
@@ -190,6 +200,24 @@ void Hub::process_adv(const AdvPacket &p) {
   e->summary = rec.summary;
   e->saved_remote = owner ? owner->id : 0;
 
+  // Diagnostica: registra le raffiche della sorgente osservata
+  if (!diag_key_.empty() && rec.key == diag_key_) {
+    if (diag_.empty() || p.t_ms - diag_.back().last_ms > Detector::PRESS_GAP_MS) {
+      if (diag_.size() >= 30) diag_.erase(diag_.begin());
+      diag_.emplace_back();
+      diag_.back().t_ms = p.t_ms;
+      diag_.back().decoded = rec.summary;
+    }
+    auto &b = diag_.back();
+    b.packets++;
+    b.last_ms = p.t_ms;
+    b.rssi = p.rssi;
+    bool dup = false;
+    for (auto &f : b.frames)
+      if (f.size() == p.len && memcmp(f.data(), p.data, p.len) == 0) dup = true;
+    if (!dup && b.frames.size() < 4) b.frames.emplace_back(p.data, p.data + p.len);
+  }
+
   // Apprendimento in corso per questo telecomando? Un telecomando FanLamp "virtuale" (abbinato
   // dall'ESP32) può imparare i comandi da qualunque telecomando/app FanLamp.
   bool learning = learn_.phase == Learn::Waiting || learn_.phase == Learn::Capturing;
@@ -295,6 +323,7 @@ std::string Hub::remotes_json(bool full) {
   for (auto &r : remotes_) {
     if (full) {
       cJSON *o = remote_to_json(r, true);
+      cJSON_AddStringToObject(o, "key", remote_key(r).c_str());
       if (r.last_rx_ms) cJSON_AddNumberToObject(o, "rx_age_ms", (double) (now - r.last_rx_ms));
       cJSON_AddItemToArray(arr, o);
       continue;
@@ -817,6 +846,157 @@ std::string Hub::fanlamp_info_json(int rid) {
     }
   }
   return print(o);
+}
+
+// ------------------------------------------------------------------ diagnostica
+
+void Hub::diag_watch(const std::string &key) {
+  Lock l(mtx_);
+  diag_key_ = key;
+  diag_.clear();
+  ESP_LOGI(TAG, "diagnostica: registrazione di %s", key.empty() ? "(nessuno)" : key.c_str());
+}
+
+std::string Hub::diag_json() {
+  Lock l(mtx_);
+  int64_t now = clock_();
+  cJSON *o = cJSON_CreateObject();
+  cJSON_AddStringToObject(o, "key", diag_key_.c_str());
+  cJSON *arr = cJSON_AddArrayToObject(o, "bursts");
+  for (auto &b : diag_) {
+    cJSON *bo = cJSON_CreateObject();
+    cJSON_AddNumberToObject(bo, "age_ms", (double) (now - b.t_ms));
+    cJSON_AddNumberToObject(bo, "duration_ms", (double) (b.last_ms - b.t_ms));
+    cJSON_AddNumberToObject(bo, "packets", b.packets);
+    cJSON_AddNumberToObject(bo, "rssi", b.rssi);
+    if (!b.decoded.empty()) cJSON_AddStringToObject(bo, "decoded", b.decoded.c_str());
+    cJSON *fr = cJSON_AddArrayToObject(bo, "frames");
+    for (auto &f : b.frames) cJSON_AddItemToArray(fr, cJSON_CreateString(proto::to_hex(f).c_str()));
+    cJSON_AddItemToArray(arr, bo);
+  }
+  return print(o);
+}
+
+PressStatus Hub::diag_send(const cJSON *body, std::string &err) {
+  Lock l(mtx_);
+  const char *adv = cJSON_GetStringValue(cJSON_GetObjectItem(body, "adv"));
+  proto::Bytes data;
+  if (!adv || !proto::from_hex(adv, data) || data.empty() || data.size() > 31) {
+    err = "adv mancante o non valido (hex, max 31 byte)";
+    return PressStatus::Error;
+  }
+  TxParams t;
+  t.from_json(body);
+  TxParams def;
+  def.duration = 400;
+  def.interval = 20;
+  def.repeats = 1;
+  def.gap = 100;
+  const cJSON *rid = cJSON_GetObjectItem(body, "remote_id");
+  Remote *r = cJSON_IsNumber(rid) ? find(rid->valueint) : nullptr;
+  if (r) t.merge_from(r->tx);
+  t.merge_from(def);
+  TxPlan plan;
+  plan.interval_ms = t.interval;
+  plan.repeats = t.repeats;
+  plan.gap_ms = t.gap;
+  TxFrame f;
+  f.adv = data;
+  f.duration_ms = t.duration;
+  plan.frames.push_back(f);
+  bool clone = cJSON_IsTrue(cJSON_GetObjectItem(body, "clone"));
+  if (clone) {
+    plan.addr_mode = TxAddrMode::Custom;
+    const char *a = cJSON_GetStringValue(cJSON_GetObjectItem(body, "address"));
+    const char *at = cJSON_GetStringValue(cJSON_GetObjectItem(body, "addr_type"));
+    if (a) {
+      if (!BdAddr::parse(a, plan.addr)) {
+        err = "indirizzo non valido";
+        return PressStatus::Error;
+      }
+      plan.addr_type = (at && strcmp(at, "public") == 0) ? AddrType::Public : AddrType::Random;
+    } else if (r && r->has_addr) {
+      plan.addr = r->addr;
+      plan.addr_type = r->addr_type;
+    } else {
+      err = "indirizzo da clonare mancante";
+      return PressStatus::Error;
+    }
+  }
+  plan.label = "diagnostica";
+  TxResult tr = radio_.transmit(plan, &err);
+  if (tr == TxResult::Busy) {
+    err = "trasmissione già in corso";
+    return PressStatus::Busy;
+  }
+  ESP_LOGI(TAG, "diagnostica: invio %s (%s)", adv, clone ? plan.addr.str().c_str() : "indirizzo ESP");
+  return tr == TxResult::Queued ? PressStatus::Ok : PressStatus::Error;
+}
+
+// ------------------------------------------------------------------ backup
+
+std::string Hub::export_json() {
+  Lock l(mtx_);
+  cJSON *o = cJSON_CreateObject();
+  cJSON_AddStringToObject(o, "format", "lamp-hub");
+  cJSON_AddNumberToObject(o, "version", 1);
+  cJSON *arr = cJSON_AddArrayToObject(o, "remotes");
+  for (auto &r : remotes_) cJSON_AddItemToArray(arr, remote_to_json(r, false));
+  char *s = cJSON_Print(o);  // formattato: è un file per l'utente
+  std::string out = s ? s : "{}";
+  cJSON_free(s);
+  cJSON_Delete(o);
+  return out;
+}
+
+bool Hub::import_json(const cJSON *body, bool replace, std::string &err, int *count) {
+  Lock l(mtx_);
+  const cJSON *arr = cJSON_GetObjectItem(body, "remotes");
+  if (!cJSON_IsArray(arr)) {
+    err = "file non valido: manca \"remotes\"";
+    return false;
+  }
+  std::vector<Remote> in;
+  const cJSON *it;
+  cJSON_ArrayForEach(it, arr) {
+    Remote r;
+    if (!remote_from_json(it, r, err)) return false;
+    if (!driver(r.protocol)) {
+      err = "protocollo non supportato: " + r.protocol;
+      return false;
+    }
+    in.push_back(r);
+  }
+  if (replace) {
+    for (auto &r : remotes_) store_.erase("r" + std::to_string(r.id));
+    remotes_.clear();
+    next_id_ = 1;
+  }
+  for (auto &r : in) {
+    // nomi univoci: in caso di conflitto aggiunge " (2)", " (3)", ...
+    std::string base = r.name;
+    for (int n = 2; name_taken(proto::slugify(r.name), 0); ++n) r.name = base + " (" + std::to_string(n) + ")";
+    r.slug = proto::slugify(r.name);
+    r.id = next_id_++;
+    for (auto &b : r.buttons) b.slug = proto::slugify(b.name);
+    remotes_.push_back(r);
+    save_remote(r);
+  }
+  save_meta();
+  for (auto &e : detector_.entries()) e.saved_remote = 0;
+  if (count) *count = (int) in.size();
+  ESP_LOGI(TAG, "importati %u telecomandi (%s)", (unsigned) in.size(), replace ? "sostituzione" : "aggiunta");
+  return true;
+}
+
+void Hub::factory_reset() {
+  Lock l(mtx_);
+  for (auto &r : remotes_) store_.erase("r" + std::to_string(r.id));
+  remotes_.clear();
+  next_id_ = 1;
+  save_meta();
+  store_.erase("last");
+  ESP_LOGW(TAG, "configurazione telecomandi cancellata");
 }
 
 }  // namespace hub

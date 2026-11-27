@@ -6,6 +6,9 @@ let remSig = '';
 const protoBadge = p => p === 'fanlamp' ? '<span class="badge fl">FanLamp</span>' : '<span class="badge">raw</span>';
 const srcName = s => ({physical: 'telecomando fisico', web: 'pagina web', api: 'API'}[s] || s);
 const findRemote = id => remotes.find(r => r.id === id);
+// valori ereditati (default del protocollo, poi quelli del telecomando) mostrati come placeholder
+const txDefaults = r => Object.assign(r.protocol === 'raw' ? {duration: 400, interval: 20, repeats: 1, gap: 100}
+  : {duration: 750, interval: 30, repeats: 1, gap: 100}, r.tx);
 
 async function loadRemotes(force) {
   const d = await api('/api/remotes/full');
@@ -114,7 +117,7 @@ function editRemote(rid) {
       <label class="row"><input type="checkbox" id="r-clone" ${r.clone_addr ? 'checked' : ''}> trasmetti con l'indirizzo del telecomando originale</label>
       <label>Company ID (filtro in ricezione, vuoto = nessuno)</label><input id="r-company" class="mono" value="${esc(r.params.company || '')}" style="width:90px">`
     : (typeof fanlampRemoteFields === 'function' ? fanlampRemoteFields(r) : '')}
-    <h4>Parametri di trasmissione predefiniti</h4>${txFields(r.tx, {})}
+    <h4>Parametri di trasmissione predefiniti</h4>${txFields(r.tx, txDefaults(Object.assign({}, r, {tx: {}})))}
     <div class="row" style="margin-top:12px"><button onclick="saveRemote(${rid})">Salva</button>
       <button class="sec" onclick="closeModal()">Annulla</button><span class="grow"></span>
       <button class="dang" onclick="deleteRemote(${rid})">Elimina</button></div>`);
@@ -158,7 +161,7 @@ function editButton(rid, bid) {
     ${raw ? `<label>Pacchetto (advertising completo, hex)</label><textarea id="b-adv" class="mono" rows="2" style="width:100%">${esc(b.data.adv || '')}</textarea>
       ${b.data.frames ? `<div class="mut">${b.data.frames.length} frame catturati: ${b.data.frames.map(f => '<code>' + esc(f) + '</code>').join(' ')}</div>` : ''}`
       : (typeof fanlampButtonFields === 'function' ? fanlampButtonFields(r, b) : '')}
-    <h4>Trasmissione</h4>${txFields(b.tx, r.tx)}
+    <h4>Trasmissione</h4>${txFields(b.tx, txDefaults(r))}
     ${raw ? `<div class="row"><div><label>Strategia</label><select id="tx-strategy">
         <option value="exact" ${b.tx.strategy !== 'increment' ? 'selected' : ''}>replay esatto</option>
         <option value="increment" ${b.tx.strategy === 'increment' ? 'selected' : ''}>replay con byte incrementato</option></select></div>
