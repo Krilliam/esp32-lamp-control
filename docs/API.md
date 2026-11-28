@@ -91,5 +91,12 @@ rest_command:
 | GET | `/api/learn/status` | stato dell'apprendimento |
 | POST | `/api/learn/cancel` | |
 | GET/POST | `/api/settings` | token, MAC BT, scansione |
+| GET/POST | `/api/alexa` | `{enabled, devices:[{id,name,remote_id,on,off,up,down}]}` |
+
+## API Philips Hue emulata (Alexa)
+
+Attiva solo con Alexa abilitata, **senza token** (gli Echo non lo supportano): `GET /description.xml`,
+`POST /api`, `GET /api/<utente>[/lights[/<id>]]`, `PUT /api/<utente>/lights/<id>/state` con `{"on":true,"bri":127}`,
+più la scoperta SSDP su UDP 1900.
 | GET | `/api/log?since=N` | righe di log |
 | POST | `/api/reboot` | riavvio |

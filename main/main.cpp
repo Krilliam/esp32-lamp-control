@@ -1,5 +1,6 @@
 // Hub telecomandi BLE per plafoniere — punto di ingresso.
 // Qui si fa solo il "cablaggio": la logica è in components/hub, l'hardware in ble_radio/platform.
+#include "alexa/alexa_hue.h"
 #include "ble_radio/nimble_radio.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
@@ -72,6 +73,8 @@ extern "C" void app_main(void) {
   platform::settings_apply_bt_mac();  // prima di inizializzare il Bluetooth
   if (!s_radio.begin(sp)) ESP_LOGE(TAG, "radio BLE non avviata");
   xTaskCreatePinnedToCore(hub_task, "hub", 6144, nullptr, 5, nullptr, tskNO_AFFINITY);
+
+  alexa::begin(s_hub, &s_store);  // Alexa locale (bridge Philips Hue emulato)
 
   webui::Context ctx;
   ctx.hub = s_hub;

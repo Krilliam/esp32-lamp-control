@@ -86,6 +86,8 @@ class Hub {
   };
   PressByName press_by_name(const std::string &remote, const std::string &button, const std::string &source);
   void add_press_listener(PressListener l);
+  bool has_button(int rid, int bid);
+  bool radio_busy() const { return radio_.busy(); }
 
   int64_t now() const { return clock_(); }
 

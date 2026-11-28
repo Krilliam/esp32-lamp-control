@@ -1,6 +1,7 @@
 // API REST per la pagina web: telecomandi, pulsanti, apprendimento, prova.
 #include <cstring>
 #include <vector>
+#include "alexa/alexa_hue.h"
 #include "ble_radio/nimble_radio.h"
 #include "esp_log.h"
 #include "http_util.h"
@@ -399,7 +400,27 @@ static esp_err_t h_reset(httpd_req_t *req) {
   return ok_id(req, 0);
 }
 
+// ---------------------------------------------------------------- Alexa
+
+static esp_err_t h_alexa_get(httpd_req_t *req) {
+  AUTH();
+  return send_json(req, 200, alexa::config_json());
+}
+
+static esp_err_t h_alexa_set(httpd_req_t *req) {
+  AUTH();
+  cJSON *j = json_body(req);
+  if (!j) return ESP_OK;
+  std::string err;
+  bool ok = alexa::set_config(j, err);
+  cJSON_Delete(j);
+  if (!ok) return send_error(req, 400, err.c_str());
+  return send_json(req, 200, alexa::config_json());
+}
+
 void register_api_routes() {
+  add_route("/api/alexa", HTTP_GET, h_alexa_get);
+  add_route("/api/alexa", HTTP_POST, h_alexa_set);
   add_route("/api/diag/watch", HTTP_POST, h_diag_watch);
   add_route("/api/diag/history", HTTP_GET, h_diag_history);
   add_route("/api/diag/send", HTTP_POST, h_diag_send);

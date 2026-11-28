@@ -278,6 +278,12 @@ void Hub::record_press(Remote &r, Button &b, const std::string &source) {
   for (auto &l : listeners_) l(r, b, source);
 }
 
+bool Hub::has_button(int rid, int bid) {
+  Lock l(mtx_);
+  Remote *r = find(rid);
+  return r && r->find_button(bid);
+}
+
 void Hub::add_press_listener(PressListener l) {
   Lock lk(mtx_);
   listeners_.push_back(std::move(l));

@@ -12,6 +12,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "alexa/alexa_hue.h"
 #include "http_util.h"
 #include "platform/fs.h"
 #include "platform/logbuf.h"
@@ -216,7 +217,7 @@ void add_route(const char *uri, httpd_method_t method, esp_err_t (*fn)(httpd_req
 bool start(const Context &ctx) {
   g_ctx = ctx;
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-  cfg.max_uri_handlers = 48;
+  cfg.max_uri_handlers = 60;
   cfg.stack_size = 8192;
   cfg.uri_match_fn = httpd_uri_match_wildcard;
   cfg.lru_purge_enable = true;
@@ -241,6 +242,12 @@ bool start(const Context &ctx) {
   add_route("/hotspot-detect.html", HTTP_GET, h_captive_probe);
   add_route("/connecttest.txt", HTTP_GET, h_captive_probe);
   add_route("/ncsi.txt", HTTP_GET, h_captive_probe);
+  // Alexa: API Philips Hue emulata (dopo le nostre /api/..., che hanno la precedenza)
+  add_route("/description.xml", HTTP_GET, alexa::http_description);
+  add_route("/api", HTTP_POST, alexa::http_register);
+  add_route("/api/", HTTP_POST, alexa::http_register);
+  add_route("/api/*", HTTP_PUT, alexa::http_put);
+  add_route("/api/*", HTTP_GET, alexa::http_get);
   add_route("/*", HTTP_GET, h_static);  // ultimo: file statici da LittleFS
   ESP_LOGI(TAG, "server HTTP avviato sulla porta 80");
   return true;

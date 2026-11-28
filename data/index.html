@@ -13,6 +13,7 @@
     <button data-tab="remotes">Telecomandi</button>
     <button data-tab="detected">Rilevati</button>
     <button data-tab="log">Log</button>
+    <button data-tab="alexa">Alexa</button>
     <button data-tab="diag">Diagnostica</button>
     <button data-tab="settings">Impostazioni</button>
     <button data-tab="info">Stato</button>
@@ -38,6 +39,23 @@
     <div class="card"><div class="row"><b class="grow">Log</b><label class="row" style="margin:0"><input type="checkbox" id="log-follow" checked> segui</label>
       <button class="sec small" onclick="copyLog()">Copia</button></div>
       <div id="log"></div></div>
+  </section>
+  <section id="tab-alexa" class="hidden">
+    <div class="card"><h3>Alexa in rete locale</h3>
+      <label class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="ax-en"> attiva (l'ESP32 si presenta agli Echo come un bridge Philips Hue)</label>
+      <div class="mut">Ogni riga è una "lampadina" per Alexa: "Alexa, accendi <i>nome</i>", "Alexa, spegni <i>nome</i>",
+        "Alexa, imposta <i>nome</i> al 50%" (solo se hai scelto i pulsanti luminosità su/giù).
+        Se il telecomando ha un solo tasto per accendere e spegnere, lascia vuoto "spegni".</div></div>
+    <div id="ax-list"></div>
+    <div class="card row"><button class="sec" onclick="axAdd()">+ Aggiungi dispositivo</button>
+      <button class="sec" onclick="axAuto()">Crea dai telecomandi</button><span class="grow"></span>
+      <button onclick="axSave()">Salva</button></div>
+    <div class="card"><h3>Come collegarlo</h3><ol>
+      <li>Spunta "attiva", aggiungi i dispositivi e premi <b>Salva</b>.</li>
+      <li>Di' <b>"Alexa, cerca dispositivi"</b> (oppure app Alexa → Dispositivi → + → Aggiungi dispositivo → Altro → Rileva).</li>
+      <li>Dopo ~45 s Alexa trova le lampadine con i nomi scelti: puoi usarle a voce, nelle routine e nei gruppi.</li></ol>
+      <div class="mut">Funziona senza cloud e senza skill. Se rinomini un dispositivo qui, ripeti la ricerca.
+        L'API Hue emulata non è protetta dal token (Alexa non lo supporta): è raggiungibile solo dalla rete di casa.</div></div>
   </section>
   <section id="tab-diag" class="hidden">
     <div class="card"><h3>Sorgente da analizzare</h3>
@@ -108,5 +126,6 @@
 <script src="settings.js"></script>
 <script src="fanlamp.js"></script>
 <script src="diag.js"></script>
+<script src="alexa.js"></script>
 </body>
 </html>

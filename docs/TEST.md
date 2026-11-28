@@ -166,3 +166,26 @@ cosa ha fatto la lampada per ciascuna variante provata.
 7. Stato: dopo qualche ora di funzionamento controlla in **Stato** memoria libera minima e pacchetti persi.
 
 **Mandami**: lo screenshot della Diagnostica dopo il punto 2 (con l'analisi) e l'esito delle strategie.
+
+---
+
+## Fase 6 — Alexa in locale (bridge Philips Hue emulato)
+
+Requisiti: Echo e ESP32 sulla **stessa rete Wi-Fi** (stessa sottorete, niente rete "ospiti" o isolamento dei client).
+
+1. Flash firmware + filesystem (o OTA di entrambi).
+2. Scheda **Alexa** → spunta **attiva** → **Crea dai telecomandi** (propone una lampadina per ogni telecomando
+   che ha un pulsante "on"; riconosce "off", "luminosità su/giù" dal nome) → controlla nomi e pulsanti → **Salva**.
+   Log: `configurazione salvata: attivo, N dispositivi` e, dopo la connessione Wi-Fi,
+   `SSDP in ascolto (bridge Hue emulato su http://192.168.x.y/description.xml)`.
+3. Di' **"Alexa, cerca dispositivi"**. Durante la ricerca nel log devono comparire
+   `description.xml richiesto (scoperta Alexa in corso)` e `registrazione utente Hue: {"devicetype":...}`.
+   Alla fine Alexa annuncia le lampadine trovate (nell'app: Dispositivi → Luci).
+4. Prova: "Alexa, accendi salotto", "Alexa, spegni salotto", "Alexa, imposta salotto al 30%".
+   Log: `'salotto' -> accendi` seguito da `TX 'Telecomando salotto / on' ...`.
+5. Routine: crea nell'app Alexa una routine che spegne due lampade insieme: le trasmissioni partono una dopo
+   l'altra (nessun errore "dispositivo non risponde").
+6. Premi "off" sul telecomando fisico, poi apri la lampadina nell'app Alexa: deve risultare spenta.
+
+Se la ricerca non trova nulla: verifica nel log che compaia `description.xml richiesto`. Se non compare
+l'Echo non vede l'annuncio SSDP (multicast bloccato dal router/mesh): mandami il log e il modello del router.

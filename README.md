@@ -5,6 +5,7 @@ Firmware ESP-IDF (C++17, NimBLE) per ESP32 che:
 * rileva via BLE i telecomandi delle plafoniere e li mostra in una pagina web (`http://lampade.local`);
 * salva telecomandi e pulsanti con un nome, apprende i pulsanti premendo il tasto fisico e li ritrasmette;
 * espone `POST/GET /api/press` per premere un pulsante per nome (per domotica, script, ecc.);
+* si fa comandare da **Alexa in locale** (si presenta come un bridge Philips Hue, funziona con Echo Dot 3a gen);
 * supporta il protocollo **raw** (apprendi e ripeti, con clonazione dell'indirizzo sorgente) e
   **fanlamp** (FanLamp Pro / LampSmart Pro, porting dei codec di ha-ble-adv).
 
@@ -31,6 +32,7 @@ Lo stesso albero si compila anche con ESP-IDF 5.4 puro: `idf.py set-target esp32
 |---|---|
 | Telecomandi | pulsanti da premere; modalità *modifica* per rinominare, riordinare, ri-apprendere, eliminare, parametri di trasmissione; abbinamento FanLamp |
 | Rilevati | telecomandi visti via BLE (indirizzo, payload, RSSI, pressioni); "Salva come telecomando" |
+| Alexa | lampadine virtuali per gli Echo (bridge Philips Hue emulato, tutto in locale): accendi/spegni/luminosità |
 | Diagnostica | byte che cambiano tra pulsanti e tra pressioni, replay esatto / con byte incrementato |
 | Impostazioni | token API, scansione, MAC BT pubblico, backup JSON, OTA firmware e pagina |
 | Log / Stato | log in tempo reale, memoria, Wi-Fi, BLE |
