@@ -1,0 +1,18 @@
+[Unit]
+Description=Hub lampade - bridge Matter (Google Home / Alexa / Apple Home)
+After=lamp-hub.service network-online.target
+Wants=lamp-hub.service
+
+[Service]
+WorkingDirectory=/opt/lamp-hub/matter-bridge
+ExecStart=@NODE@ /opt/lamp-hub/matter-bridge/bridge.mjs
+Environment=HUB_URL=http://127.0.0.1:@PORT@
+Environment=MATTER_DATA=/var/lib/lamp-hub-matter
+Environment=PAIRING_FILE=/var/lib/lamp-hub/matter-pairing.json
+Environment=NODE_OPTIONS=--max-old-space-size=160
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

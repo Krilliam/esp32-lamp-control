@@ -9,6 +9,16 @@ async function loadAlexa() {
   state.axLoaded = true;
   $('#ax-en').checked = axCfg.enabled;
   axRender();
+  // Bridge Matter (solo versione Linux con il servizio lamp-hub-matter)
+  try {
+    const m = await api('/api/matter');
+    $('#mt-card').classList.remove('hidden');
+    $('#mt-info').innerHTML = `<div>Le stesse lampadine sono esposte anche via <b>Matter</b> (${m.devices} luci).
+      ${m.commissioned ? '✅ Bridge già abbinato.' : 'Da abbinare.'}</div>
+      <div>Codice di abbinamento: <b class="mono" style="font-size:1.2em">${esc(m.manualPairingCode)}</b></div>
+      <div class="mut">App Google Home → + → Dispositivo → Nuovo dispositivo → Matter → "Configura senza QR code" e inserisci il codice.
+      Payload QR: <code>${esc(m.qrPairingCode)}</code>. Dopo aver salvato modifiche alle lampadine il bridge si riavvia da solo (~10 s).</div>`;
+  } catch (e) { $('#mt-card').classList.add('hidden'); }
 }
 
 function axBtnSelect(dev, field, label) {
@@ -19,7 +29,7 @@ function axBtnSelect(dev, field, label) {
 
 function axRender() {
   $('#ax-list').innerHTML = axCfg.devices.map((d, i) => `<div class="card" data-i="${i}">
-    <div class="row"><div class="grow"><label>Nome per Alexa</label><input data-f="name" value="${esc(d.name)}" style="width:100%" placeholder="Luce salotto"></div>
+    <div class="row"><div class="grow"><label>Nome (Alexa / Google)</label><input data-f="name" value="${esc(d.name)}" style="width:100%" placeholder="Luce salotto"></div>
       <div><label>Telecomando</label><select data-f="remote_id"><option value="0">—</option>${remotes.map(r =>
         `<option value="${r.id}" ${d.remote_id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
     <div class="row">${axBtnSelect(d, 'on', 'accendi')}${axBtnSelect(d, 'off', 'spegni')}${axBtnSelect(d, 'up', 'luminosità su')}${axBtnSelect(d, 'down', 'luminosità giù')}

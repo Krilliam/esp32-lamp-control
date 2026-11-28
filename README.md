@@ -12,6 +12,18 @@ Firmware ESP-IDF (C++17, NimBLE) per ESP32 che:
 Piano e architettura: [docs/PIANO.md](docs/PIANO.md) · Cosa testare dopo ogni fase: [docs/TEST.md](docs/TEST.md) ·
 API: [docs/API.md](docs/API.md)
 
+## Piattaforme
+
+| Piattaforma | Cartella | Note |
+|---|---|---|
+| ESP32 classico (WROOM) | questa radice (`platformio.ini`) | firmware ESP-IDF, OTA, captive portal |
+| ESP32-S3 N16R8 | env `esp32-s3-n16r8` | per una futura fase Matter sul microcontrollore |
+| **Banana Pi BPI-M2 Zero** | [banana-pi-m2-zero/](banana-pi-m2-zero/README.md) | Linux, + bridge Matter per Google Home |
+| **Raspberry Pi Zero 2 W** | [raspberry-pi-zero-2w/](raspberry-pi-zero-2w/README.md) | Linux, + bridge Matter per Google Home |
+
+Le versioni Linux riusano lo stesso codice (`components/protocols`, `components/hub`, `components/alexa`): vedi
+[linux/README.md](linux/README.md).
+
 ## Compilazione e caricamento (PlatformIO)
 
 ```bash

@@ -9,3 +9,5 @@ sdkconfig.*
 .vscode/
 test/host/build/
 *.pyc
+linux/build/
+node_modules/

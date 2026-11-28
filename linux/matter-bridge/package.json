@@ -1,0 +1,11 @@
+{
+  "name": "lamp-hub-matter-bridge",
+  "version": "1.0.0",
+  "description": "Bridge Matter (Google Home / Nest, Alexa, Apple Home) per l'hub telecomandi lampade",
+  "type": "module",
+  "main": "bridge.mjs",
+  "private": true,
+  "scripts": { "start": "node bridge.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "@matter/main": "0.18.0" }
+}

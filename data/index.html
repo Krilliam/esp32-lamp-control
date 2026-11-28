@@ -13,7 +13,7 @@
     <button data-tab="remotes">Telecomandi</button>
     <button data-tab="detected">Rilevati</button>
     <button data-tab="log">Log</button>
-    <button data-tab="alexa">Alexa</button>
+    <button data-tab="alexa">Alexa / Google</button>
     <button data-tab="diag">Diagnostica</button>
     <button data-tab="settings">Impostazioni</button>
     <button data-tab="info">Stato</button>
@@ -41,11 +41,12 @@
       <div id="log"></div></div>
   </section>
   <section id="tab-alexa" class="hidden">
-    <div class="card"><h3>Alexa in rete locale</h3>
-      <label class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="ax-en"> attiva (l'ESP32 si presenta agli Echo come un bridge Philips Hue)</label>
+    <div class="card"><h3>Lampadine per gli assistenti vocali</h3>
+      <label class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="checkbox" id="ax-en"> attiva (l'hub si presenta agli Echo come un bridge Philips Hue)</label>
       <div class="mut">Ogni riga è una "lampadina" per Alexa: "Alexa, accendi <i>nome</i>", "Alexa, spegni <i>nome</i>",
         "Alexa, imposta <i>nome</i> al 50%" (solo se hai scelto i pulsanti luminosità su/giù).
         Se il telecomando ha un solo tasto per accendere e spegnere, lascia vuoto "spegni".</div></div>
+    <div class="card hidden" id="mt-card"><h3>Google Home / Matter</h3><div id="mt-info"></div></div>
     <div id="ax-list"></div>
     <div class="card row"><button class="sec" onclick="axAdd()">+ Aggiungi dispositivo</button>
       <button class="sec" onclick="axAuto()">Crea dai telecomandi</button><span class="grow"></span>
@@ -94,7 +95,7 @@
         <div><label>Finestra (ms)</label><input id="sc-win" type="number" min="10" max="1000" style="width:100px"></div>
         <button onclick="saveScan()" style="align-self:flex-end">Applica</button></div>
       <div class="mut">Finestra/intervallo = percentuale di tempo in ascolto (il resto è per il Wi-Fi).</div></div>
-    <div class="card"><h3>MAC Bluetooth pubblico</h3>
+    <div class="card" id="mac-card"><h3>MAC Bluetooth pubblico</h3>
       <div class="mut">Serve solo se un telecomando "raw" usa un indirizzo di tipo <b>public</b>: l'ESP32 deve trasmettere con
         quel MAC pubblico. Attuale: <code id="pub-addr"></code></div>
       <div class="row"><input id="bt-mac" class="mono" placeholder="vuoto = MAC di fabbrica"><button onclick="saveMac()">Salva e riavvia</button></div></div>
@@ -104,7 +105,7 @@
         <select id="imp-mode"><option value="merge">aggiungi</option><option value="replace">sostituisci tutto</option></select>
         <button class="sec" onclick="importCfg()">Importa</button></div>
       <div class="mut">Il backup contiene telecomandi e pulsanti (non Wi-Fi né token).</div></div>
-    <div class="card"><h3>Aggiornamento (OTA)</h3>
+    <div class="card" id="ota-card"><h3>Aggiornamento (OTA)</h3>
       <div class="row"><label style="margin:0">Firmware (.bin)</label><input type="file" id="ota-fw" accept=".bin"><button onclick="otaUpload('fw')">Carica firmware</button></div>
       <div class="row"><label style="margin:0">Pagina web (littlefs.bin)</label><input type="file" id="ota-fs" accept=".bin"><button class="sec" onclick="otaUpload('fs')">Carica filesystem</button></div>
       <progress id="ota-prog" value="0" max="100" style="width:100%;display:none"></progress><div id="ota-msg" class="mut"></div>
@@ -116,7 +117,7 @@
   </section>
   <section id="tab-info" class="hidden">
     <div class="card" id="info"></div>
-    <div class="card"><a href="/setup">Configurazione Wi-Fi</a></div>
+    <div class="card" id="wifi-card"><a href="/setup">Configurazione Wi-Fi</a></div>
   </section>
 </main>
 <div id="toast"></div>

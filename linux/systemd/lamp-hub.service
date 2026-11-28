@@ -1,0 +1,16 @@
+[Unit]
+Description=Hub telecomandi BLE lampade
+After=network-online.target hciuart.service
+Wants=network-online.target
+
+[Service]
+# @ARGS@ viene sostituito dallo script di installazione (scheda, interfaccia, porta)
+ExecStart=/opt/lamp-hub/bin/lamp-hub @ARGS@
+Restart=always
+RestartSec=3
+# Root: accesso esclusivo al chip Bluetooth (CAP_NET_ADMIN) e porta 80 (richiesta dagli Echo Dot 3)
+User=root
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

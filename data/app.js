@@ -75,12 +75,21 @@ function copyLog() { navigator.clipboard.writeText($('#log').textContent).then((
 async function loadInfo() {
   const s = await api('/api/status');
   $('#hdrst').textContent = s.wifi.connected ? s.wifi.ip : 'AP';
+  if (s.platform === 'linux' && !state.linuxUI) {
+    // versione Linux (Banana Pi / Raspberry Pi): niente OTA né captive portal, si aggiorna con install.sh
+    state.linuxUI = true;
+    $('#ota-card').innerHTML = '<h3>Aggiornamento</h3><div class="mut">Versione Linux (' + esc(s.board) +
+      '): aggiorna dalla scheda con <code>cd esp32-lamp-control && git pull && sudo ./' + esc(s.board) + '/install.sh</code>. ' +
+      'Il Wi-Fi si configura dal sistema operativo. "Riavvia" riavvia solo il servizio.</div>';
+    $('#wifi-card').classList.add('hidden');
+  }
   if (state.tab !== 'info') return;
   $('#info').innerHTML = `<table>
     <tr><th>Versione</th><td>${esc(s.version)}</td></tr>
     <tr><th>Wi-Fi</th><td>${s.wifi.connected ? 'connesso a ' + esc(s.wifi.ssid) + ' (' + s.wifi.rssi + ' dBm), IP ' + esc(s.wifi.ip) : 'non connesso'}${s.wifi.ap ? '<br>AP: ' + esc(s.wifi.ap_ssid) : ''}</td></tr>
     <tr><th>Nome</th><td>http://${esc(s.hostname)}.local</td></tr>
     <tr><th>BLE</th><td>${s.ble.ready ? 'pronto' : 'non pronto'}, indirizzo pubblico ${esc(s.ble.public_addr)}, pacchetti persi ${s.ble.dropped}</td></tr>
+    ${s.platform === 'linux' ? '<tr><th>Scheda</th><td>' + esc(s.board) + ' (Linux)</td></tr>' : ''}
     <tr><th>Memoria</th><td>${Math.round(s.heap_free / 1024)} KB liberi (min ${Math.round(s.heap_min / 1024)} KB)</td></tr>
     <tr><th>Uptime</th><td>${Math.floor(s.uptime_s / 3600)} h ${Math.floor(s.uptime_s / 60) % 60} min</td></tr></table>`;
 }
