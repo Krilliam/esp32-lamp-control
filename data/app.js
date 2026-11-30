@@ -40,6 +40,8 @@ async function loadDetected() {
   const all = $('#det-all').checked ? '?all=1' : '';
   const d = await api('/api/detected' + all);
   if ($('#det-new').checked) d.detected = d.detected.filter(x => !x.saved_remote);
+  // ordine fisso (prima i salvati, poi per chiave): l'elenco non "salta" a ogni aggiornamento
+  d.detected.sort((a, b) => (!!b.saved_remote - !!a.saved_remote) || a.key.localeCompare(b.key));
   const el = $('#det-list');
   if (!d.detected.length) { el.innerHTML = '<div class="card mut">Nessun dispositivo rilevato. Premi un tasto del telecomando vicino all\'ESP32.</div>'; return; }
   el.innerHTML = d.detected.map(x => `
@@ -57,6 +59,34 @@ async function loadDetected() {
       ${typeof detectedActions === 'function' ? detectedActions(x) : ''}
     </div>`).join('');
 }
+// "Trova il mio telecomando": confronta i contatori prima e dopo 10 s di pressioni
+async function findRemote10s() {
+  const before = await api('/api/detected?all=1');
+  const base = {};
+  before.detected.forEach(x => base[x.key] = {p: x.presses, k: x.packets});
+  openModal(`<h3>Trova il mio telecomando</h3>
+    <div class="learnbox" id="fr-box">Premi <b>più volte</b> (5-6 volte, con una pausa di un secondo) lo stesso tasto del
+      telecomando, vicino all'hub… <b id="fr-s">10</b> s</div>
+    <div id="fr-res"></div><div class="row" style="margin-top:10px"><button class="sec" onclick="closeModal()">Chiudi</button></div>`);
+  for (let s = 10; s > 0; s--) { const el = $('#fr-s'); if (!el) return; el.textContent = s; await new Promise(r => setTimeout(r, 1000)); }
+  if (!$('#fr-box')) return;
+  const after = await api('/api/detected?all=1');
+  // un telecomando trasmette una raffica di più pacchetti per ogni pressione; i beacon uno solo ogni tanto
+  const cands = after.detected.map(x => {
+    const b = base[x.key] || {p: 0, k: 0};
+    return Object.assign(x, {delta: x.presses - b.p, pk: x.packets - b.k});
+  }).filter(x => x.delta >= 2 && x.delta <= 30 && x.pk / x.delta >= 3)
+    .sort((a, b) => b.delta - a.delta || b.rssi - a.rssi).slice(0, 3);
+  $('#fr-box').innerHTML = cands.length ? `Trovato${cands.length > 1 ? 'i ' + cands.length + ' candidati (il primo è il più probabile)' : ''}:`
+    : 'Nessun dispositivo ha trasmesso più volte. Avvicinati all\'hub e riprova (e controlla le pile del telecomando).';
+  $('#fr-res').innerHTML = cands.map((x, i) => `<div class="card">
+    <h3>${i === 0 ? '⭐ ' : ''}${x.protocol === 'fanlamp' ? '<span class="badge fl">FanLamp</span>' : '<span class="badge">raw</span>'}
+      <span class="mono">${esc(x.address)}</span></h3>
+    <div class="mut">${x.delta} pressioni in 10 s · RSSI ${x.rssi} dBm${x.decoded ? ' · ' + esc(x.decoded) : ''}</div>
+    ${x.saved_remote ? `<div>Già salvato${typeof findRemote === 'function' && findRemote(x.saved_remote) ? ' come <b>' + esc(findRemote(x.saved_remote).name) + '</b>' : ''}.</div>`
+      : `<button class="small" onclick="closeModal();saveDetected('${esc(x.key)}')">Salva come telecomando…</button>`}</div>`).join('');
+}
+
 async function clearDetected() { await api('/api/detected/clear', {body: {}}); loadDetected(); }
 
 // ---------------------------------------------------------------- log
