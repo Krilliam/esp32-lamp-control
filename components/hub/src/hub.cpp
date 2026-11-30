@@ -38,7 +38,8 @@ static std::string remote_key(const Remote &r) {
     snprintf(k, sizeof(k), "fanlamp:%s:%08lX:%u", r.codec.c_str(), (unsigned long) r.fl_id, r.fl_index);
     return k;
   }
-  return r.has_addr ? "raw:" + r.addr.str() : "";
+  if (!r.has_addr) return "";
+  return "raw:" + r.addr.str() + (r.raw_id.empty() ? "" : ":" + r.raw_id);
 }
 
 static int64_t epoch_now() {
@@ -118,6 +119,26 @@ void Hub::begin() {
     }
   }
   load_last();
+  // Telecomandi raw salvati prima dell'introduzione dell'ID: lo ricava dai pulsanti appresi
+  for (auto &r : remotes_) {
+    if (r.protocol != "raw" || !r.raw_id.empty() || r.buttons.empty()) continue;
+    std::string id;
+    bool same = true;
+    for (auto &b : r.buttons) {
+      if (b.frames.empty()) continue;
+      AdvPacket p;
+      p.len = (uint8_t) b.frames[0].size();
+      memcpy(p.data, b.frames[0].data(), p.len);
+      std::string x = RawDriver::id_of(p);
+      if (id.empty()) id = x;
+      else if (x != id) same = false;
+    }
+    if (same && !id.empty()) {
+      r.raw_id = id;
+      save_remote(r);
+      ESP_LOGI(TAG, "telecomando '%s': ID %s ricavato dai pulsanti", r.name.c_str(), id.c_str());
+    }
+  }
   ESP_LOGI(TAG, "caricati %u telecomandi", (unsigned) remotes_.size());
   for (auto &r : remotes_)
     ESP_LOGI(TAG, "  [%d] '%s' (%s) %s, %u pulsanti", r.id, r.name.c_str(), r.protocol.c_str(),
@@ -186,12 +207,13 @@ void Hub::process_adv(const AdvPacket &p) {
   if (!drv) return;
 
   // Appartiene a un telecomando salvato?
+  // (un telecomando con ID specifico vince su uno salvato con il solo indirizzo)
   Remote *owner = nullptr;
   for (auto &r : remotes_) {
     ProtocolDriver *rd = driver(r.protocol);
     if (rd && rd->belongs(r, p, rec)) {
-      owner = &r;
-      break;
+      if (!owner || (owner->raw_id.empty() && !r.raw_id.empty())) owner = &r;
+      if (!r.raw_id.empty() || r.protocol != "raw") break;
     }
   }
 
@@ -221,10 +243,12 @@ void Hub::process_adv(const AdvPacket &p) {
   // Apprendimento in corso per questo telecomando? Un telecomando FanLamp "virtuale" (abbinato
   // dall'ESP32) può imparare i comandi da qualunque telecomando/app FanLamp.
   bool learning = learn_.phase == Learn::Waiting || learn_.phase == Learn::Capturing;
-  bool for_learn = learning && owner && owner->id == learn_.rid;
-  if (learning && !for_learn && rec.protocol == "fanlamp") {
+  bool for_learn = false;
+  if (learning) {
     Remote *lr = find(learn_.rid);
-    for_learn = lr && lr->protocol == "fanlamp" && lr->fl_virtual;
+    ProtocolDriver *ld = lr ? driver(lr->protocol) : nullptr;
+    for_learn = ld && ld->belongs(*lr, p, rec);
+    if (!for_learn && lr && rec.protocol == "fanlamp") for_learn = lr->protocol == "fanlamp" && lr->fl_virtual;
   }
   if (for_learn) {
     if (learn_.phase == Learn::Waiting) {
@@ -468,6 +492,15 @@ bool Hub::update_remote(int id, const cJSON *body, std::string &err) {
       nr.has_company = *c != 0;
       nr.company = (uint16_t) strtoul(c, nullptr, 16);
     }
+    const char *idp = cJSON_GetStringValue(cJSON_GetObjectItem(p, "id_prefix"));
+    if (idp && nr.protocol == "raw") {
+      proto::Bytes x;
+      if (*idp && !proto::from_hex(idp, x)) {
+        err = "ID telecomando non valido (hex)";
+        return false;
+      }
+      nr.raw_id = proto::to_hex(x);
+    }
     const char *codec = cJSON_GetStringValue(cJSON_GetObjectItem(p, "codec"));
     if (codec && nr.protocol == "fanlamp") nr.codec = codec;
     const char *fid = cJSON_GetStringValue(cJSON_GetObjectItem(p, "id"));
@@ -689,6 +722,10 @@ void Hub::finish_learn() {
     *existing = nb;
   else
     r->buttons.push_back(nb);
+  if (r->protocol == "raw" && r->raw_id.empty() && !learn_.cap.first.raw_id.empty()) {
+    r->raw_id = learn_.cap.first.raw_id;
+    ESP_LOGI(TAG, "telecomando '%s': ID %s", r->name.c_str(), r->raw_id.c_str());
+  }
   save_remote(*r);
   learn_.phase = Learn::Done;
   learn_.result_bid = nb.id;

@@ -115,7 +115,9 @@ function editRemote(rid) {
       <select id="r-atype"><option value="random" ${r.addr_type !== 'public' ? 'selected' : ''}>random</option>
         <option value="public" ${r.addr_type === 'public' ? 'selected' : ''}>public</option></select>
       <label class="row"><input type="checkbox" id="r-clone" ${r.clone_addr ? 'checked' : ''}> trasmetti con l'indirizzo del telecomando originale</label>
-      <label>Company ID (filtro in ricezione, vuoto = nessuno)</label><input id="r-company" class="mono" value="${esc(r.params.company || '')}" style="width:90px">`
+      <label>Company ID (filtro in ricezione, vuoto = nessuno)</label><input id="r-company" class="mono" value="${esc(r.params.company || '')}" style="width:90px">
+      <label>ID telecomando (primi 5 byte del payload; distingue telecomandi con lo stesso indirizzo, vuoto = solo indirizzo)</label>
+      <input id="r-idp" class="mono" value="${esc(r.params.id_prefix || '')}" style="width:150px" placeholder="0055ABA100">`
     : (typeof fanlampRemoteFields === 'function' ? fanlampRemoteFields(r) : '')}
     <h4>Parametri di trasmissione predefiniti</h4>${txFields(r.tx, txDefaults(Object.assign({}, r, {tx: {}})))}
     <div class="row" style="margin-top:12px"><button onclick="saveRemote(${rid})">Salva</button>
@@ -127,7 +129,7 @@ async function saveRemote(rid) {
   const body = {id: rid, name: $('#r-name').value.trim(), tx: readTx()};
   if (r.protocol === 'raw') {
     body.address = $('#r-addr').value.trim(); body.addr_type = $('#r-atype').value;
-    body.clone_addr = $('#r-clone').checked; body.params = {company: $('#r-company').value.trim()};
+    body.clone_addr = $('#r-clone').checked; body.params = {company: $('#r-company').value.trim(), id_prefix: $('#r-idp').value.trim()};
   } else if (typeof fanlampReadRemote === 'function') Object.assign(body, fanlampReadRemote());
   try { await api('/api/remote/save', {body}); toast('Salvato'); closeModal(); loadRemotes(true); }
   catch (e) { toast('Errore: ' + e.message); }

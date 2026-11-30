@@ -39,18 +39,20 @@ function fmtAge(ms) { if (ms < 1500) return 'ora'; if (ms < 60000) return Math.r
 async function loadDetected() {
   const all = $('#det-all').checked ? '?all=1' : '';
   const d = await api('/api/detected' + all);
+  if ($('#det-new').checked) d.detected = d.detected.filter(x => !x.saved_remote);
   const el = $('#det-list');
   if (!d.detected.length) { el.innerHTML = '<div class="card mut">Nessun dispositivo rilevato. Premi un tasto del telecomando vicino all\'ESP32.</div>'; return; }
   el.innerHTML = d.detected.map(x => `
     <div class="card">
       <h3>${x.saved_remote ? '<span class="badge ok">salvato</span>' : '<span class="badge new">nuovo telecomando rilevato</span>'}
         ${x.protocol === 'fanlamp' ? '<span class="badge fl">FanLamp</span>' : '<span class="badge">raw</span>'}
-        <span class="mono">${esc(x.address)}</span><span class="mut">${esc(x.addr_type)}${x.addr_kind ? ' / ' + esc(x.addr_kind) : ''}</span></h3>
+        <span class="mono">${esc(x.address)}</span><span class="mut">${esc(x.addr_type)}${x.addr_kind ? ' / ' + esc(x.addr_kind) : ''}</span>
+        ${x.age_ms < 3000 ? '<span class="badge ok">attivo ora</span>' : ''}</h3>
       <div class="mut">RSSI <b>${x.rssi} dBm</b> · ${esc(x.pdu)} · ${x.flags !== undefined ? 'flags 0x' + x.flags.toString(16).toUpperCase().padStart(2, '0') + ' · ' : ''}
         ${x.company ? 'company 0x' + esc(x.company) + ' · ' : ''}${x.presses} pressioni · ${x.packets} pacchetti
         (ultima raffica: ${x.burst_packets} pacchetti, ${x.burst_distinct} payload diversi) · ${fmtAge(x.age_ms)}</div>
       ${x.payload !== undefined ? `<div>Payload: <code>${esc(x.payload)}</code></div>` : ''}
-      ${x.decoded ? `<div>Decodificato: <code>${esc(x.decoded)}</code></div>` : ''}
+      ${x.decoded ? `<div>${x.protocol === 'fanlamp' ? 'Decodificato' : 'Identificato da'}: <code>${esc(x.decoded)}</code></div>` : ''}
       <div class="mut">Advertising completo: <code>${esc(x.adv)}</code></div>
       ${typeof detectedActions === 'function' ? detectedActions(x) : ''}
     </div>`).join('');
@@ -105,4 +107,5 @@ function closeModal() { $('#modal').classList.add('hidden'); state.busyUI = fals
 setInterval(refresh, 1500);
 setInterval(() => loadInfo().catch(() => {}), 10000);
 $('#det-all').onchange = loadDetected;
+$('#det-new').onchange = loadDetected;
 window.addEventListener('load', () => { showTab(state.tab); loadInfo().catch(() => {}); });

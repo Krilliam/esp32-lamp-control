@@ -14,6 +14,7 @@ class RawDriver : public ProtocolDriver {
   bool learn(const Remote &r, const Capture &c, Button &b, std::string &err) override;
   bool build(Remote &r, Button &b, TxPlan &plan, std::string &err) override;
   TxParams default_tx() const override;
+  static std::string id_of(const AdvPacket &p);
 };
 
 }  // namespace hub

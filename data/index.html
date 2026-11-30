@@ -28,10 +28,12 @@
   <section id="tab-detected" class="hidden">
     <div class="card">
       <div class="row"><b class="grow">Telecomandi rilevati via BLE</b>
+        <label class="row" style="margin:0"><input type="checkbox" id="det-new"> solo nuovi</label>
         <label class="row" style="margin:0"><input type="checkbox" id="det-all"> tutti i dispositivi</label>
         <button class="sec small" onclick="clearDetected()">Svuota</button></div>
-      <div class="mut">Premi un tasto del telecomando fisico: compare qui come <span class="badge new">nuovo</span>.
-        Aggiornamento automatico ogni 1,5 s.</div>
+      <div class="mut">Per trovare un telecomando: spunta <b>solo nuovi</b>, premi <b>Svuota</b>, poi premi più volte un tasto
+        vicino all'hub: è la voce con <span class="badge ok">attivo ora</span>, il contatore delle pressioni che sale e
+        l'RSSI più alto (meno negativo). I telecomandi con lo stesso indirizzo sono distinti dall'<b>ID</b>.</div>
     </div>
     <div id="det-list"></div>
   </section>

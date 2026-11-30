@@ -97,6 +97,7 @@ cJSON *remote_to_json(const Remote &r, bool runtime) {
     snprintf(c, sizeof(c), "%04X", r.company);
     cJSON_AddStringToObject(p, "company", c);
   }
+  if (r.protocol == "raw" && !r.raw_id.empty()) cJSON_AddStringToObject(p, "id_prefix", r.raw_id.c_str());
   if (r.protocol == "fanlamp") {
     char id[12];
     snprintf(id, sizeof(id), "0x%08lX", (unsigned long) r.fl_id);
@@ -204,6 +205,7 @@ bool remote_from_json(const cJSON *o, Remote &r, std::string &err) {
       r.has_company = true;
       r.company = (uint16_t) strtoul(c.c_str(), nullptr, 16);
     }
+    r.raw_id = str(p, "id_prefix");
     r.codec = str(p, "codec");
     r.fl_id = (uint32_t) strtoul(str(p, "id", "0").c_str(), nullptr, 0);
     r.fl_index = (uint8_t) num(p, "index", 0);

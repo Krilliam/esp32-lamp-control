@@ -63,6 +63,7 @@ struct Remote {
   // raw
   bool has_company = false;
   uint16_t company = 0;
+  std::string raw_id;      // ID del telecomando (hex, primi byte del payload); vuoto = solo indirizzo
   // fanlamp
   std::string codec;       // es. "fanlamp_pro_v3", "remote_v1"
   uint32_t fl_id = 0;

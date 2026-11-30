@@ -16,6 +16,8 @@ struct Recognition {
   std::string protocol;  // "raw" | "fanlamp"
   std::string key;       // chiave univoca del telecomando sorgente
   std::string summary;   // descrizione leggibile
+  // raw: primi byte del manufacturer data = ID del telecomando (più telecomandi possono avere lo stesso indirizzo)
+  std::string raw_id;
   // fanlamp
   std::string codec;
   uint32_t fl_id = 0;
