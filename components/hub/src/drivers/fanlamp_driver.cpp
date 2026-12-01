@@ -118,16 +118,42 @@ bool FanlampDriver::build(Remote &r, Button &b, TxPlan &plan, std::string &err) 
   cmd.cmd = b.cmd.cmd;
   cmd.param = b.cmd.param;
   memcpy(cmd.args, b.cmd.args, 4);
-  TxFrame f;
-  if (!fl::encode_adv(*c, cmd, cfg, f.adv)) {
-    err = "codifica FanLamp fallita";
-    return false;
-  }
   TxParams t = b.tx;
   t.merge_from(r.tx);
   t.merge_from(default_tx());
-  f.duration_ms = t.duration;
-  plan.frames.push_back(f);
+  if (c->kind == fl::Kind::RemoteV4) {
+    // Il telecomando GM-2.4G manda DUE messaggi per ogni pressione (registrati con la diagnostica):
+    //   1) arg0 = 0, comando,          contatore N     ("tasto premuto")
+    //   2) arg0 = 1, comando | 0x40,   contatore N+1   ("tasto rilasciato")
+    // e la lampada esegue il comando solo con la sequenza completa.
+    uint8_t base = cmd.cmd & 0x3F;
+    uint16_t half = (uint16_t) (t.duration / 2 < 100 ? 100 : t.duration / 2);
+    for (int phase = 0; phase < 2; ++phase) {
+      fl::Cmd pc = cmd;
+      pc.cmd = base;
+      pc.args[0] = (uint8_t) phase;
+      pc.args[1] = phase ? 0x40 : 0x00;
+      if (phase == 1) {
+        r.tx_count = (uint8_t) (r.tx_count + 1);
+        cfg.tx_count = r.tx_count;
+      }
+      TxFrame f;
+      if (!fl::encode_adv(*c, pc, cfg, f.adv)) {
+        err = "codifica remote_v4 fallita";
+        return false;
+      }
+      f.duration_ms = half;
+      plan.frames.push_back(f);
+    }
+  } else {
+    TxFrame f;
+    if (!fl::encode_adv(*c, cmd, cfg, f.adv)) {
+      err = "codifica FanLamp fallita";
+      return false;
+    }
+    f.duration_ms = t.duration;
+    plan.frames.push_back(f);
+  }
   plan.interval_ms = t.interval;
   plan.repeats = t.repeats;
   plan.gap_ms = t.gap;
