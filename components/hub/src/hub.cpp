@@ -871,7 +871,9 @@ std::string Hub::fanlamp_info_json(int rid) {
     cJSON *ps = cJSON_AddArrayToObject(o, "presets");
     for (auto &b : FanlampDriver::presets(*r)) {
       cJSON *bo = button_to_json(*r, b);
-      cJSON_AddStringToObject(bo, "cmd_name", proto::fanlamp::cmd_name(b.cmd.cmd));
+      const proto::fanlamp::Variant *var = proto::fanlamp::find_variant(r->codec);
+      const proto::fanlamp::Codec *c = proto::fanlamp::find_codec(var ? var->codec_id : r->codec);
+      cJSON_AddStringToObject(bo, "cmd_name", c ? proto::fanlamp::cmd_name(*c, b.cmd.cmd) : proto::fanlamp::cmd_name(b.cmd.cmd));
       cJSON_AddItemToArray(ps, bo);
     }
   }

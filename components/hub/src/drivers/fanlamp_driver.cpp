@@ -39,7 +39,7 @@ bool FanlampDriver::recognise(const AdvPacket &p, Recognition &out) {
   char key[96];
   snprintf(key, sizeof(key), "fanlamp:%s:%08lX:%u", out.codec.c_str(), (unsigned long) cfg.id, cfg.index);
   out.key = key;
-  out.summary = out.codec + " " + fl::describe(cmd, cfg);
+  out.summary = out.codec + " " + fl::describe(*c, cmd, cfg);
   return true;
 }
 
@@ -103,7 +103,8 @@ bool FanlampDriver::build(Remote &r, Button &b, TxPlan &plan, std::string &err) 
   cfg.id = r.fl_id;
   cfg.index = r.fl_index;
   // py: encode_advs: tx_count = (tx_count + 1) % 125, seed casuale in [1, 0xFFF5]
-  r.tx_count = (uint8_t) ((r.tx_count + 1) % 125);
+  // remote_v4: i telecomandi reali contano fino a 255 (visto 0xAB, 0xF7), non fino a 125 come le app FanLamp
+  r.tx_count = (uint8_t) ((r.tx_count + 1) % (c->kind == fl::Kind::RemoteV4 ? 256 : 125));
   cfg.tx_count = r.tx_count;
   uint16_t sm = fl::seed_max(*c);
   cfg.seed = sm ? (uint16_t) (1 + random32() % sm) : 0;
@@ -193,6 +194,24 @@ std::vector<Button> FanlampDriver::presets(const Remote &r) {
     return b;
   };
   std::vector<Button> v;
+  if (c && c->kind == fl::Kind::RemoteV4) {
+    // py: remotes.py TRANS (telecomando generico): niente abbinamento, passo = arg0
+    auto step = [&](const char *name, uint8_t cmd) {
+      Button b = simple(name, cmd);
+      b.cmd.args[0] = 1;
+      return b;
+    };
+    v.push_back(simple("on", 0x08));
+    v.push_back(simple("off", 0x06));
+    v.push_back(step("luminosità su", 0x0A));
+    v.push_back(step("luminosità giù", 0x0B));
+    v.push_back(step("più freddo", 0x02));
+    v.push_back(step("più caldo", 0x03));
+    v.push_back(simple("notte", 0x10));
+    int id = 1;
+    for (auto &b : v) b.id = id++;
+    return v;
+  }
   Button pair = simple("Abbina", 0x28);
   pair.tx.duration = 3000;  // la lampada ascolta l'abbinamento per pochi secondi dopo l'accensione
   v.push_back(pair);

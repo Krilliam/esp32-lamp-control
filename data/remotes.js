@@ -3,7 +3,7 @@
 let remotes = [];
 let remSig = '';
 
-const protoBadge = p => p === 'fanlamp' ? '<span class="badge fl">FanLamp</span>' : '<span class="badge">raw</span>';
+const protoBadge = (p, r) => p === 'fanlamp' ? '<span class="badge fl">' + (r && r.params && r.params.codec === 'remote_v4' ? 'remote_v4' : 'FanLamp') + '</span>' : '<span class="badge">raw</span>';
 const srcName = s => ({physical: 'telecomando fisico', web: 'pagina web', api: 'API'}[s] || s);
 const findRemote = id => remotes.find(r => r.id === id);
 // valori ereditati (default del protocollo, poi quelli del telecomando) mostrati come placeholder
@@ -36,7 +36,7 @@ function renderRemotes() {
     h += `<div class="card">Nessun telecomando salvato. Vai su <a href="#" onclick="showTab('detected');return false">Rilevati</a>,
       premi un tasto del telecomando fisico e salvalo con un nome.</div>`;
   remotes.forEach((r, i) => {
-    h += `<div class="card"><h3>${esc(r.name)} ${protoBadge(r.protocol)}
+    h += `<div class="card"><h3>${esc(r.name)} ${protoBadge(r.protocol, r)}
       ${r.address ? `<span class="mono mut">${esc(r.address)}</span>` : ''}
       ${r.rx_age_ms !== undefined && r.rx_age_ms < 3000 ? '<span class="badge ok">in ricezione</span>' : ''}</h3>
       ${lastLine(r)}

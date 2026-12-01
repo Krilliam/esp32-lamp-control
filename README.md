@@ -59,6 +59,6 @@ make -C test/host     # slug/ricerca nomi, parser AD, codec FanLamp sui 144 vett
 
 Il codec FanLamp Pro / LampSmart Pro (`components/protocols/src/fanlamp.cpp`) è un porting di
 [NicoIIT/ha-ble-adv](https://github.com/NicoIIT/ha-ble-adv) (`custom_components/ble_adv/codecs/fanlamp.py`,
-`utils.py`, `models.py`, `__init__.py`) con riscontro su
+`utils.py`, `models.py`, `__init__.py`; il codec `remote_v4` dei telecomandi generici tipo GM-2.4G da `remotes.py`) con riscontro su
 [NicoIIT/esphome-components](https://github.com/NicoIIT/esphome-components) (`components/ble_adv_handler/fanlamp_pro.cpp`).
 I vettori di test in `test/host/fanlamp_vectors.h` sono generati da `tests/codecs/test_fanlamp.py` di ha-ble-adv.

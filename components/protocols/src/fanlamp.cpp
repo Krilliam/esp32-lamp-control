@@ -33,6 +33,8 @@ static const Codec CODECS[] = {
     {"other_v1b", Kind::V1aa, 0x16, 0x02, {0xF9, 0x08}, 2, 0x81, true, true, -1, 0, true},
     {"other_v1a", Kind::V1, 0x03, 0x02, {0x77, 0xF8}, 2, 0x81, true, true, -1, 0, true},
     {"lampsmart_pro_v2/r", Kind::V2, 0x16, 0x02, {0xF0, 0x08}, 2, 0, false, false, -1, 0x0100, true},
+    // Telecomandi fisici generici (py: remotes.py CODECS): header F0 FF, flags 0x1A, manufacturer data
+    {"remote_v4", Kind::RemoteV4, 0xFF, 0x1A, {0xF0, 0xFF}, 2, 0, false, false, -1, 0, true},
 };
 
 // py: codecs/__init__.py DYN_CODEC_PARAM_MAP (+ i codec V1 con il loro nome)
@@ -79,6 +81,7 @@ static const Variant VARIANTS[] = {
     {"lampsmart_pro_v1/r1", "lampsmart_pro_v1/r1", false, {0}, "telecomando LampSmart v1/r1"},
     {"other_v1a", "other_v1a", false, {0}, "altro v1a"},
     {"other_v1b", "other_v1b", false, {0}, "altro v1b"},
+    {"remote_v4", "remote_v4", false, {0}, "telecomando generico v4 (es. GM-2.4G)"},
 };
 
 const Codec *codecs(size_t *count) {
@@ -118,7 +121,8 @@ std::string variant_name(const Codec &c, const Config &cfg) {
 
 uint16_t seed_max(const Codec &c) {
   // py: FanLampEncoderV1._seed_max / FanLampEncoderV2._seed_max = 0xFFF5; V1R0/V1R1 non hanno seed
-  return (c.kind == Kind::V1R0 || c.kind == Kind::V1R1) ? 0 : 0xFFF5;
+  // remote_v4: BleAdvCodec._seed_max = 0 (nessun seed)
+  return (c.kind == Kind::V1R0 || c.kind == Kind::V1R1 || c.kind == Kind::RemoteV4) ? 0 : 0xFFF5;
 }
 
 // ------------------------------------------------------------------ primitive (py: utils.py)
@@ -174,7 +178,7 @@ static inline void put_le16(uint8_t *p, uint16_t v) {
 static size_t full_header(const Codec &c, uint8_t *out) {
   memcpy(out, c.hdr, c.hdr_len);
   size_t n = c.hdr_len;
-  if (c.kind == Kind::V2) return n;
+  if (c.kind == Kind::V2 || c.kind == Kind::RemoteV4) return n;
   uint8_t pfx[9];
   size_t pl = 0;
   if (c.kind == Kind::V1aa) pfx[pl++] = 0x55;  // py: FanLampEncoderV1aa.PREFIX = [0x55] + PREFIX
@@ -189,6 +193,7 @@ static size_t full_header(const Codec &c, uint8_t *out) {
 // py: FanLampEncoder._len = 24, meno la lunghezza del PREFIX per i V1
 static size_t data_len(const Codec &c) {
   switch (c.kind) {
+    case Kind::RemoteV4: return 8;  // py: RemoteEncoder._len = 8
     case Kind::V2: return 24;
     case Kind::V1aa: return 15;
     default: return 16;
@@ -410,6 +415,36 @@ static void v2_from_enc(const Codec &c, const Cmd &cmd, const Config &cfg, uint8
   put_le16(o + 20, cfg.seed);
 }
 
+// ------------------------------------------------------------------ remote_v4 (py: remotes.py RemoteEncoder)
+// 8 byte: arg0, id (4 byte little endian), cmd | arg1 (2 bit alti), tx_count, checksum = somma dei 7 byte
+
+static bool rv4_to_enc(const uint8_t *d, Cmd &cmd, Config &cfg) {
+  uint8_t sum = 0;
+  for (int i = 0; i < 7; ++i) sum = (uint8_t) (sum + d[i]);
+  if (sum != d[7]) return false;
+  cfg = Config();
+  cfg.tx_count = d[6];
+  cfg.id = (uint32_t) d[1] | ((uint32_t) d[2] << 8) | ((uint32_t) d[3] << 16) | ((uint32_t) d[4] << 24);
+  cmd = Cmd();
+  cmd.cmd = d[5] & 0x3F;
+  cmd.args[0] = d[0];
+  cmd.args[1] = d[5] & 0xC0;
+  return true;
+}
+
+static void rv4_from_enc(const Cmd &cmd, const Config &cfg, uint8_t *o) {
+  o[0] = cmd.args[0];
+  o[1] = (uint8_t) cfg.id;
+  o[2] = (uint8_t) (cfg.id >> 8);
+  o[3] = (uint8_t) (cfg.id >> 16);
+  o[4] = (uint8_t) (cfg.id >> 24);
+  o[5] = (uint8_t) (cmd.cmd | cmd.args[1]);
+  o[6] = cfg.tx_count;
+  uint8_t sum = 0;
+  for (int i = 0; i < 7; ++i) sum = (uint8_t) (sum + o[i]);
+  o[7] = sum;
+}
+
 // ------------------------------------------------------------------ API
 
 // py: BleAdvCodec.decode_adv
@@ -421,6 +456,7 @@ bool decode(const Codec &c, uint8_t ble_type, const uint8_t *raw, size_t len, Cm
   if (memcmp(raw, hdr, hl) != 0) return false;
   const uint8_t *enc = raw + hl;
   uint8_t dec[24];
+  if (c.kind == Kind::RemoteV4) return rv4_to_enc(enc, cmd, cfg);
   if (c.kind == Kind::V2) {
     if (!v2_decrypt(enc, dec)) return false;
     return v2_to_enc(c, dec, cmd, cfg);
@@ -448,7 +484,10 @@ bool encode_raw(const Codec &c, const Cmd &cmd, const Config &cfg, Bytes &raw) {
   size_t hl = full_header(c, hdr);
   uint8_t dec[24], enc[24];
   size_t el;
-  if (c.kind == Kind::V2) {
+  if (c.kind == Kind::RemoteV4) {
+    rv4_from_enc(cmd, cfg, enc);
+    el = 8;
+  } else if (c.kind == Kind::V2) {
     v2_from_enc(c, cmd, cfg, dec);
     v2_encrypt(dec, enc);
     el = 24;
@@ -507,6 +546,31 @@ const char *cmd_name(uint8_t cmd) {
     case 0x6F: return "tutto off";
     default: return "comando";
   }
+}
+
+// py: remotes.py TRANS
+static const char *rv4_cmd_name(uint8_t cmd) {
+  switch (cmd) {
+    case 0x02: return "temperatura + (passo)";
+    case 0x03: return "temperatura - (passo)";
+    case 0x06: return "luce off";
+    case 0x07: return "ciclo CCT/luminosità";
+    case 0x08: return "luce on";
+    case 0x0A: return "luminosità + (passo)";
+    case 0x0B: return "luminosità - (passo)";
+    case 0x10: return "modalità notte";
+    case 0x13: return "luce 2: commuta";
+    default: return "comando";
+  }
+}
+
+const char *cmd_name(const Codec &c, uint8_t cmd) { return c.kind == Kind::RemoteV4 ? rv4_cmd_name(cmd) : cmd_name(cmd); }
+
+std::string describe(const Codec &c, const Cmd &cmd, const Config &cfg) {
+  char s[160];
+  snprintf(s, sizeof(s), "cmd 0x%02X (%s) args [%u,%u,%u,%u] - id 0x%08lX idx %u tx %u", cmd.cmd, cmd_name(c, cmd.cmd),
+           cmd.args[0], cmd.args[1], cmd.args[2], cmd.args[3], (unsigned long) cfg.id, cfg.index, cfg.tx_count);
+  return c.kind == Kind::RemoteV4 ? std::string(s) : describe(cmd, cfg);
 }
 
 std::string describe(const Cmd &cmd, const Config &cfg) {

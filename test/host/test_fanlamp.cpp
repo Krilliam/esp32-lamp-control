@@ -149,4 +149,49 @@ void test_fanlamp() {
     full_ok++;
   }
   printf("fanlamp: %d/%zu vettori completi ok\n", full_ok, sizeof(FULL_VECTORS) / sizeof(FULL_VECTORS[0]));
+
+  // remote_v4: vettore di ha-ble-adv tests/codecs/test_remotes.py + pacchetti reali del GM-2.4G (73:70:65:65:64:6D)
+  const char *rv4[] = {
+      "0201190BFFF0FF00558F24040865 79",  // test_remotes.py (flags arbitrari: contano solo i dati 0xFF)
+      "02011A0BFFF0FF0055ABA10201F79B",   // appreso dal corridoio
+      "02011A0BFFF0FF01552F990241AB0C",   // nRF Connect: altro telecomando
+      "02011A0BFFF0FF0055ABA1000B5F0B",   // esempio iniziale
+      "02011A0BFFF0FF0155ABA10244472F",
+  };
+  const Codec *rc = find_codec("remote_v4");
+  CHECK(rc != nullptr);
+  for (auto h : rv4) {
+    Bytes adv;
+    from_hex(h, adv);
+    Cmd cmd;
+    Config cfg;
+    const Codec *c = decode_adv(adv.data(), adv.size(), cmd, cfg);
+    if (c != rc) {
+      printf("remote_v4 non decodificato: %s\n", h);
+      g_fail++;
+      continue;
+    }
+    Bytes re;
+    encode_adv(*c, cmd, cfg, re);
+    AdSummary a = summarize_ad(adv.data(), adv.size()), b = summarize_ad(re.data(), re.size());
+    CHECK(a.main_len == b.main_len && memcmp(a.main_data, b.main_data, a.main_len) == 0);
+    // nuovo contatore -> checksum ricalcolato e ancora valido
+    Config c2 = cfg;
+    c2.tx_count = (uint8_t) (cfg.tx_count + 1);
+    Bytes re2;
+    encode_adv(*c, cmd, c2, re2);
+    Cmd x;
+    Config y;
+    CHECK(decode_adv(re2.data(), re2.size(), x, y) == rc && y.tx_count == c2.tx_count && y.id == cfg.id);
+  }
+  Bytes a;
+  from_hex("02011A0BFFF0FF0055ABA10201F79B", a);
+  Cmd cmd;
+  Config cfg;
+  decode_adv(a.data(), a.size(), cmd, cfg);
+  CHECK_EQ(cfg.id, (uint32_t) 0x02A1AB55);
+  CHECK_EQ((int) cmd.cmd, 0x01);
+  CHECK_EQ((int) cfg.tx_count, 0xF7);
+  from_hex("02011A0BFFF0FF0055ABA10201F79C", a);  // checksum errato
+  CHECK(decode_adv(a.data(), a.size(), cmd, cfg) == nullptr);
 }

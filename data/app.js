@@ -47,7 +47,7 @@ async function loadDetected() {
   el.innerHTML = d.detected.map(x => `
     <div class="card">
       <h3>${x.saved_remote ? '<span class="badge ok">salvato</span>' : '<span class="badge new">nuovo telecomando rilevato</span>'}
-        ${x.protocol === 'fanlamp' ? '<span class="badge fl">FanLamp</span>' : '<span class="badge">raw</span>'}
+        ${x.protocol === 'fanlamp' ? '<span class="badge fl">' + (String(x.decoded || '').startsWith('remote_v4') ? 'remote_v4' : 'FanLamp') + '</span>' : '<span class="badge">raw</span>'}
         <span class="mono">${esc(x.address)}</span><span class="mut">${esc(x.addr_type)}${x.addr_kind ? ' / ' + esc(x.addr_kind) : ''}</span>
         ${x.age_ms < 3000 ? '<span class="badge ok">attivo ora</span>' : ''}</h3>
       <div class="mut">RSSI <b>${x.rssi} dBm</b> · ${esc(x.pdu)} · ${x.flags !== undefined ? 'flags 0x' + x.flags.toString(16).toUpperCase().padStart(2, '0') + ' · ' : ''}

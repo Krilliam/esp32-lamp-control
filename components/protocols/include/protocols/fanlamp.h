@@ -11,6 +11,9 @@
 //                       riferimento: stessa firma AES e tabella XBOXES), codec.py (varianti v1/v2/v3)
 // Vettori di test: ha-ble-adv tests/codecs/test_fanlamp.py (riportati in test/host/test_fanlamp.cpp).
 //
+// Contiene anche il codec "remote_v4" (telecomandi fisici generici, es. GM-2.4G con indirizzo 73:70:65:65:64:6D),
+// porting di ha-ble-adv custom_components/ble_adv/codecs/remotes.py (RemoteEncoder) e tests/codecs/test_remotes.py.
+//
 // "v3" = codec fanlamp_pro_v2 con firma AES (parametri dinamici [True, [0x20,0x80,0x00]]).
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +23,7 @@
 namespace proto {
 namespace fanlamp {
 
-enum class Kind : uint8_t { V1, V1aa, V1R0, V1R1, V2 };
+enum class Kind : uint8_t { V1, V1aa, V1R0, V1R1, V2, RemoteV4 };
 
 struct Codec {
   const char *id;          // codec_id di ha-ble-adv (es. "fanlamp_pro_v1", "remote_v1", "fanlamp_pro_v2/r")
@@ -78,8 +81,10 @@ bool encode_raw(const Codec &c, const Cmd &cmd, const Config &cfg, Bytes &raw);
 // ...oppure l'advertising completo (flags + campo AD), pronto da trasmettere.
 bool encode_adv(const Codec &c, const Cmd &cmd, const Config &cfg, Bytes &adv);
 
-// Nome leggibile di un comando (dalle tabelle di traduzione di fanlamp.py)
+// Nome leggibile di un comando (dalle tabelle di traduzione di fanlamp.py / remotes.py)
 const char *cmd_name(uint8_t cmd);
+const char *cmd_name(const Codec &c, uint8_t cmd);
+std::string describe(const Codec &c, const Cmd &cmd, const Config &cfg);
 std::string describe(const Cmd &cmd, const Config &cfg);
 
 // Funzioni di base (esposte per i test)
