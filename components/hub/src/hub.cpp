@@ -130,6 +130,17 @@ void Hub::begin() {
       }
     store_.set("idfix", "1");
   }
+  // remote_v4 (telecomandi GM-2.4G): l'indirizzo sorgente è fisso, la lampada potrebbe controllarlo
+  std::string rv4;
+  if (!store_.get("rv4clone", rv4)) {
+    for (auto &r : remotes_)
+      if (r.protocol == "fanlamp" && r.codec == "remote_v4" && r.has_addr && !r.clone_addr) {
+        r.clone_addr = true;
+        save_remote(r);
+        ESP_LOGI(TAG, "telecomando '%s': trasmissione con l'indirizzo originale %s", r.name.c_str(), r.addr.str().c_str());
+      }
+    store_.set("rv4clone", "1");
+  }
   ESP_LOGI(TAG, "caricati %u telecomandi", (unsigned) remotes_.size());
   for (auto &r : remotes_)
     ESP_LOGI(TAG, "  [%d] '%s' (%s) %s, %u pulsanti", r.id, r.name.c_str(), r.protocol.c_str(),
@@ -152,8 +163,11 @@ void Hub::save_meta() {
 void Hub::save_last() {
   cJSON *o = cJSON_CreateObject();
   for (auto &r : remotes_) {
-    if (!r.last.button_id) continue;
+    if (!r.last.button_id && r.protocol != "fanlamp") continue;
     cJSON *l = cJSON_AddObjectToObject(o, std::to_string(r.id).c_str());
+    // contatore dei pacchetti fanlamp/remote_v4: deve sopravvivere ai riavvii (la lampada scarta i contatori vecchi)
+    if (r.protocol == "fanlamp") cJSON_AddNumberToObject(l, "c", r.tx_count);
+    if (!r.last.button_id) continue;
     cJSON_AddNumberToObject(l, "b", r.last.button_id);
     cJSON_AddStringToObject(l, "s", r.last.source.c_str());
     cJSON_AddNumberToObject(l, "t", (double) r.last.epoch);
@@ -170,6 +184,8 @@ void Hub::load_last() {
   for (auto &r : remotes_) {
     const cJSON *l = cJSON_GetObjectItem(o, std::to_string(r.id).c_str());
     if (!l) continue;
+    const cJSON *cnt = cJSON_GetObjectItem(l, "c");
+    if (cJSON_IsNumber(cnt)) r.tx_count = (uint8_t) cnt->valueint;
     Button *b = r.find_button(cJSON_GetObjectItem(l, "b") ? cJSON_GetObjectItem(l, "b")->valueint : 0);
     if (!b) continue;
     r.last.button_id = b->id;
@@ -264,6 +280,12 @@ void Hub::process_adv(const AdvPacket &p) {
       learn_.prev_ms = p.t_ms;
     }
     return;  // durante l'apprendimento non aggiorniamo "ultimo pulsante"
+  }
+
+  // Contatore: segue quello del telecomando fisico, così il prossimo invio dell'hub è sempre "più nuovo"
+  if (owner && owner->protocol == "fanlamp" && rec.protocol == "fanlamp" && owner->tx_count != rec.fl_tx_count) {
+    owner->tx_count = rec.fl_tx_count;
+    last_dirty_ = true;
   }
 
   // Ultimo pulsante premuto sul telecomando fisico

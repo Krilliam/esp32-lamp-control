@@ -70,7 +70,9 @@ void FanlampDriver::init_remote(Remote &r, const AdvPacket &p, const Recognition
   r.has_addr = true;             // solo informativo: le lampade FanLamp non controllano l'indirizzo
   r.addr = p.addr;
   r.addr_type = p.addr_type;
-  r.clone_addr = false;
+  // le lampade FanLamp non controllano l'indirizzo; i telecomandi remote_v4 (GM-2.4G) hanno invece un
+  // indirizzo fisso (73:70:65:65:64:6D) che la lampada potrebbe verificare: lo cloniamo
+  r.clone_addr = rec.codec == "remote_v4";
 }
 
 bool FanlampDriver::learn(const Remote &r, const Capture &c, Button &b, std::string &err) {
