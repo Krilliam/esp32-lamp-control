@@ -3,14 +3,13 @@
 
 namespace hub {
 
-// Byte iniziali del manufacturer data usati come ID del telecomando. Il GM-2.4G trasmette sempre
-// dallo stesso indirizzo (73:70:65:65:64:6D) e i primi 5 byte del payload identificano il telecomando.
-static constexpr int RAW_ID_LEN = 5;
-
+// Payload del manufacturer data in hex: un telecomando salvato può avere un filtro opzionale
+// "id_prefix" (inizio del payload) per distinguere telecomandi diversi con lo stesso indirizzo.
+// Nessun filtro automatico: il GM-2.4G a 4 zone cambia proprio i primi byte (zona) a ogni tasto.
 std::string RawDriver::id_of(const AdvPacket &p) {
   auto s = proto::summarize_ad(p.data, p.len);
-  if (!s.has_mfr || s.mfr_payload_len < RAW_ID_LEN + 1) return "";
-  return proto::to_hex(s.mfr_payload, RAW_ID_LEN);
+  if (!s.has_mfr) return "";
+  return proto::to_hex(s.mfr_payload, s.mfr_payload_len);
 }
 
 TxParams RawDriver::default_tx() const {
@@ -30,14 +29,13 @@ bool RawDriver::recognise(const AdvPacket &p, Recognition &out) {
   if (p.evt_type != ADV_NONCONN_IND && p.evt_type != ADV_SCAN_IND) return false;
   out.protocol = "raw";
   out.raw_id = id_of(p);
-  out.key = "raw:" + p.addr.str() + (out.raw_id.empty() ? "" : ":" + out.raw_id);
-  if (!out.raw_id.empty()) out.summary = "ID telecomando " + out.raw_id;
+  out.key = "raw:" + p.addr.str();
   return true;
 }
 
 bool RawDriver::belongs(const Remote &r, const AdvPacket &p, const Recognition &rec) {
   if (rec.protocol != "raw" || !r.has_addr || r.addr != p.addr) return false;
-  if (!r.raw_id.empty() && rec.raw_id != r.raw_id) return false;
+  if (!r.raw_id.empty() && rec.raw_id.compare(0, r.raw_id.size(), r.raw_id) != 0) return false;
   if (r.has_company) {
     auto s = proto::summarize_ad(p.data, p.len);
     if (!s.has_mfr || s.company != r.company) return false;
@@ -74,7 +72,6 @@ void RawDriver::init_remote(Remote &r, const AdvPacket &p, const Recognition &re
   auto s = proto::summarize_ad(p.data, p.len);
   r.has_company = s.has_mfr;
   r.company = s.company;
-  r.raw_id = rec.raw_id;
 }
 
 bool RawDriver::learn(const Remote &r, const Capture &c, Button &b, std::string &err) {

@@ -38,8 +38,7 @@ static std::string remote_key(const Remote &r) {
     snprintf(k, sizeof(k), "fanlamp:%s:%08lX:%u", r.codec.c_str(), (unsigned long) r.fl_id, r.fl_index);
     return k;
   }
-  if (!r.has_addr) return "";
-  return "raw:" + r.addr.str() + (r.raw_id.empty() ? "" : ":" + r.raw_id);
+  return r.has_addr ? "raw:" + r.addr.str() : "";
 }
 
 static int64_t epoch_now() {
@@ -119,25 +118,17 @@ void Hub::begin() {
     }
   }
   load_last();
-  // Telecomandi raw salvati prima dell'introduzione dell'ID: lo ricava dai pulsanti appresi
-  for (auto &r : remotes_) {
-    if (r.protocol != "raw" || !r.raw_id.empty() || r.buttons.empty()) continue;
-    std::string id;
-    bool same = true;
-    for (auto &b : r.buttons) {
-      if (b.frames.empty()) continue;
-      AdvPacket p;
-      p.len = (uint8_t) b.frames[0].size();
-      memcpy(p.data, b.frames[0].data(), p.len);
-      std::string x = RawDriver::id_of(p);
-      if (id.empty()) id = x;
-      else if (x != id) same = false;
-    }
-    if (same && !id.empty()) {
-      r.raw_id = id;
-      save_remote(r);
-      ESP_LOGI(TAG, "telecomando '%s': ID %s ricavato dai pulsanti", r.name.c_str(), id.c_str());
-    }
+  // La versione del 30/11 assegnava in automatico un ID (primi 5 byte) ai telecomandi raw: era sbagliato
+  // per i telecomandi a più zone. Una sola volta: rimuove quei filtri (restano possibili a mano).
+  std::string fixed;
+  if (!store_.get("idfix", fixed)) {
+    for (auto &r : remotes_)
+      if (r.protocol == "raw" && r.raw_id.size() == 10) {
+        ESP_LOGI(TAG, "telecomando '%s': rimosso il filtro ID automatico %s", r.name.c_str(), r.raw_id.c_str());
+        r.raw_id.clear();
+        save_remote(r);
+      }
+    store_.set("idfix", "1");
   }
   ESP_LOGI(TAG, "caricati %u telecomandi", (unsigned) remotes_.size());
   for (auto &r : remotes_)
@@ -722,10 +713,6 @@ void Hub::finish_learn() {
     *existing = nb;
   else
     r->buttons.push_back(nb);
-  if (r->protocol == "raw" && r->raw_id.empty() && !learn_.cap.first.raw_id.empty()) {
-    r->raw_id = learn_.cap.first.raw_id;
-    ESP_LOGI(TAG, "telecomando '%s': ID %s", r->name.c_str(), r->raw_id.c_str());
-  }
   save_remote(*r);
   learn_.phase = Learn::Done;
   learn_.result_bid = nb.id;

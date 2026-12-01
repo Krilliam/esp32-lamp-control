@@ -116,7 +116,7 @@ function editRemote(rid) {
         <option value="public" ${r.addr_type === 'public' ? 'selected' : ''}>public</option></select>
       <label class="row"><input type="checkbox" id="r-clone" ${r.clone_addr ? 'checked' : ''}> trasmetti con l'indirizzo del telecomando originale</label>
       <label>Company ID (filtro in ricezione, vuoto = nessuno)</label><input id="r-company" class="mono" value="${esc(r.params.company || '')}" style="width:90px">
-      <label>ID telecomando (primi 5 byte del payload; distingue telecomandi con lo stesso indirizzo, vuoto = solo indirizzo)</label>
+      <label>Filtro ID (facoltativo): inizio del payload in hex, solo se due telecomandi diversi hanno lo stesso indirizzo</label>
       <input id="r-idp" class="mono" value="${esc(r.params.id_prefix || '')}" style="width:150px" placeholder="0055ABA100">`
     : (typeof fanlampRemoteFields === 'function' ? fanlampRemoteFields(r) : '')}
     <h4>Parametri di trasmissione predefiniti</h4>${txFields(r.tx, txDefaults(Object.assign({}, r, {tx: {}})))}
