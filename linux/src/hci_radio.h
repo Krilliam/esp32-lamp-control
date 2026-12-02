@@ -15,8 +15,9 @@
 namespace lh {
 
 struct ScanParams {
-  uint16_t interval_ms = 50;
+  uint16_t interval_ms = 200;
   uint16_t window_ms = 30;
+  bool filter_dup = true;  // filtro duplicati del controller, azzerato ogni kDupResetMs
 };
 
 class HciRadio : public hub::IRadio {
@@ -32,6 +33,7 @@ class HciRadio : public hub::IRadio {
 
   bool receive(hub::AdvPacket &out, int timeout_ms);
   uint32_t dropped() const { return dropped_.load(); }
+  uint32_t reports() const { return reports_.load(); }
   void set_scan_params(const ScanParams &sp);
 
  private:
@@ -43,11 +45,16 @@ class HciRadio : public hub::IRadio {
   void stop_scan();
   void run_plan(const hub::TxPlan &plan);
   int64_t now_ms() const;
+  ScanParams scan_params();
+
+  static constexpr int kDupResetMs = 1000;
 
   int fd_ = -1;
   std::atomic<bool> running_{false}, ready_{false}, busy_{false};
   std::atomic<uint32_t> dropped_{0};
+  std::atomic<uint32_t> reports_{0};  // pacchetti ricevuti dal controller (per la diagnostica del carico)
   std::thread rx_thread_, tx_thread_;
+  std::mutex scan_mtx_;
   ScanParams scan_;
   hub::BdAddr public_addr_;
   uint8_t own_static_[6] = {0};   // ordine HCI (LSB first)

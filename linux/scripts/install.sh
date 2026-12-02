@@ -73,6 +73,16 @@ if [ "$KEEP_BTD" = 0 ] && systemctl list-unit-files bluetooth.service >/dev/null
   systemctl disable --now bluetooth.service 2>/dev/null || true
 fi
 
+# Il risparmio energetico del Wi-Fi (attivo di serie sul Pi) blocca SSH e pagina per secondi interi,
+# ancora di più quando il Bluetooth condivide il chip: lo disattiviamo, ora e ai prossimi avvii.
+if [ -d "/sys/class/net/$IFACE/wireless" ]; then
+  say "Wi-Fi $IFACE: risparmio energetico disattivato"
+  iw dev "$IFACE" set power_save off 2>/dev/null || true
+  if [ -d /etc/NetworkManager/conf.d ]; then
+    printf '[connection]\nwifi.powersave = 2\n' > /etc/NetworkManager/conf.d/lamp-hub-wifi-powersave.conf
+  fi
+fi
+
 if [ -n "$HOST" ] && [ "$(hostname)" != "$HOST" ]; then
   say "Nome host -> $HOST (http://$HOST.local)"
   hostnamectl set-hostname "$HOST"

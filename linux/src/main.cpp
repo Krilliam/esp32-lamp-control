@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
   static hub::Hub hub(radio, store, now_ms);
   hub.begin();
 
-  lh::ScanParams sp{lh::settings().scan_interval, lh::settings().scan_window};
+  lh::ScanParams sp{lh::settings().scan_interval, lh::settings().scan_window, lh::settings().scan_lite};
   if (!radio.begin(opt.hci, sp, lh::settings().bt_mac))
     ESP_LOGE(TAG, "radio BLE non avviata: la pagina funziona, ma niente scansione/trasmissione (vedi README)");
 

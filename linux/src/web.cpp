@@ -184,6 +184,8 @@ static void h_settings_get(const Request &, Response &res) {
   cJSON_AddStringToObject(o, "public_addr", C.radio->public_addr().str().c_str());
   cJSON_AddNumberToObject(o, "scan_interval", s.scan_interval);
   cJSON_AddNumberToObject(o, "scan_window", s.scan_window);
+  cJSON_AddBoolToObject(o, "scan_lite", s.scan_lite);
+  cJSON_AddNumberToObject(o, "ble_reports", C.radio->reports());
   send_json(res, 200, o);
 }
 
@@ -214,9 +216,11 @@ static void h_settings_set(const Request &req, Response &res) {
   if (si >= 10 && si <= 1000) s.scan_interval = (uint16_t) si, scan = true;
   if (sw >= 10 && sw <= 1000) s.scan_window = (uint16_t) sw, scan = true;
   if (s.scan_window > s.scan_interval) s.scan_window = s.scan_interval;
+  const cJSON *sl = cJSON_GetObjectItem(j, "scan_lite");
+  if (cJSON_IsBool(sl)) s.scan_lite = cJSON_IsTrue(sl), scan = true;
   cJSON_Delete(j);
   settings_save();
-  if (scan) C.radio->set_scan_params({s.scan_interval, s.scan_window});
+  if (scan) C.radio->set_scan_params({s.scan_interval, s.scan_window, s.scan_lite});
   cJSON *o = cJSON_CreateObject();
   cJSON_AddBoolToObject(o, "ok", true);
   cJSON_AddBoolToObject(o, "reboot_required", restart);

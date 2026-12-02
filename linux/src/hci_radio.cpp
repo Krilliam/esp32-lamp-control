@@ -58,6 +58,8 @@ HciRadio::~HciRadio() {
 
 bool HciRadio::begin(int dev, const ScanParams &sp, const std::string &public_mac) {
   scan_ = sp;
+  ESP_LOGI(TAG, "scansione: ascolto %u ms ogni %u ms (%u%% del tempo), modalità %s", sp.window_ms, sp.interval_ms,
+           sp.interval_ms ? sp.window_ms * 100 / sp.interval_ms : 0, sp.filter_dup ? "leggera" : "completa");
   fd_ = socket(AF_BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, BTPROTO_HCI);
   if (fd_ < 0) {
     ESP_LOGE(TAG, "socket HCI non disponibile (%s): il kernel ha il Bluetooth?", strerror(errno));
@@ -190,6 +192,7 @@ void HciRadio::on_event(const uint8_t *p, size_t len) {
       pk.rssi = (int8_t) d[off + 9 + dl];
       pk.t_ms = now_ms();
       off += 10 + dl;
+      reports_++;
       std::lock_guard<std::mutex> l(q_mtx_);
       if (rx_q_.size() >= 200) {
         rx_q_.pop_front();
@@ -209,25 +212,39 @@ bool HciRadio::receive(hub::AdvPacket &out, int timeout_ms) {
   return true;
 }
 
+ScanParams HciRadio::scan_params() {
+  std::lock_guard<std::mutex> l(scan_mtx_);
+  return scan_;
+}
+
 bool HciRadio::start_scan() {
-  uint16_t itvl = (uint16_t) (scan_.interval_ms * 1000 / 625), win = (uint16_t) (scan_.window_ms * 1000 / 625);
+  ScanParams sp = scan_params();
+  uint16_t itvl = (uint16_t) (sp.interval_ms * 1000 / 625), win = (uint16_t) (sp.window_ms * 1000 / 625);
   if (win > itvl) win = itvl;
   cmd(0x200C, {0x00, 0x00});
   // passiva, intervallo, finestra, indirizzo proprio pubblico, nessun filtro
   int st = cmd(0x200B, {0x00, (uint8_t) itvl, (uint8_t) (itvl >> 8), (uint8_t) win, (uint8_t) (win >> 8), 0x00, 0x00});
-  if (st == 0) st = cmd(0x200C, {0x01, 0x00});  // abilita, SENZA filtro duplicati
+  // Modalità leggera: il controller scarta i pacchetti identici già visti (molto meno traffico sulla linea
+  // interna chip<->sistema, condivisa con il Wi-Fi sul Pi). Il filtro viene azzerato ogni secondo da tx_loop.
+  if (st == 0) st = cmd(0x200C, {0x01, (uint8_t) (sp.filter_dup ? 0x01 : 0x00)});
   if (st != 0) {
     ESP_LOGE(TAG, "avvio scansione fallito (status 0x%02X)", st);
     return false;
   }
-  ESP_LOGI(TAG, "scansione passiva avviata (intervallo %u ms, finestra %u ms)", scan_.interval_ms, scan_.window_ms);
+  ESP_LOGD(TAG, "scansione passiva avviata (intervallo %u ms, finestra %u ms, %s)", sp.interval_ms, sp.window_ms,
+           sp.filter_dup ? "leggera" : "completa");
   return true;
 }
 
 void HciRadio::stop_scan() { cmd(0x200C, {0x00, 0x00}); }
 
 void HciRadio::set_scan_params(const ScanParams &sp) {
-  scan_ = sp;
+  {
+    std::lock_guard<std::mutex> l(scan_mtx_);
+    scan_ = sp;
+  }
+  ESP_LOGI(TAG, "scansione: ascolto %u ms ogni %u ms (%u%% del tempo), modalità %s", sp.window_ms, sp.interval_ms,
+           sp.interval_ms ? sp.window_ms * 100 / sp.interval_ms : 0, sp.filter_dup ? "leggera" : "completa");
   if (ready_ && !busy_) start_scan();
 }
 
@@ -268,8 +285,18 @@ void HciRadio::tx_loop() {
     hub::TxPlan plan;
     {
       std::unique_lock<std::mutex> l(tx_mtx_);
-      tx_cv_.wait(l, [&] { return !tx_q_.empty() || !running_; });
+      bool woke = tx_cv_.wait_for(l, std::chrono::milliseconds(kDupResetMs), [&] { return !tx_q_.empty() || !running_; });
       if (!running_) return;
+      if (!woke) {
+        // nessuna trasmissione: in modalità leggera riavvia la scansione per azzerare il filtro duplicati,
+        // così la prossima pressione di un tasto (anche con dati identici alla precedente) viene vista.
+        l.unlock();
+        if (ready_ && !busy_ && scan_params().filter_dup) {
+          cmd(0x200C, {0x00, 0x00});
+          cmd(0x200C, {0x01, 0x01});
+        }
+        continue;
+      }
       plan = tx_q_.front();
       tx_q_.pop_front();
     }

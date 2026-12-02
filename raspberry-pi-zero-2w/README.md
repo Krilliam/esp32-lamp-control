@@ -128,5 +128,6 @@ La configurazione (`/var/lib/lamp-hub`) e gli abbinamenti Matter restano.
 | Alexa non trova nulla | Echo e Pi sulla stessa rete; nel log deve comparire `description.xml richiesto` durante la ricerca |
 | `il controller rifiuta intervalli < 100 ms` | limite del chip: la raffica usa 100 ms; aumenta la durata se la lampada non reagisce |
 | Wi-Fi lento mentre trasmette | Wi-Fi e Bluetooth condividono l'antenna: normale durante le raffiche |
+| SSH e pagina si bloccano con l'hub acceso | Wi-Fi e Bluetooth condividono chip e antenna. Impostazioni → Scansione BLE: **intervallo 200, finestra 30, modalità leggera** (valori predefiniti dalla versione con modalità leggera); l'installazione disattiva anche il risparmio energetico del Wi-Fi. Se non basta: chiavetta Bluetooth USB (`--hci 1`) o adattatore Ethernet |
 
 Disinstallazione: `sudo ./linux/scripts/uninstall.sh` (`--purge` cancella anche la configurazione).

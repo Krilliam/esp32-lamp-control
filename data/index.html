@@ -98,7 +98,12 @@
       <div class="row"><div><label>Intervallo (ms)</label><input id="sc-int" type="number" min="10" max="1000" style="width:100px"></div>
         <div><label>Finestra (ms)</label><input id="sc-win" type="number" min="10" max="1000" style="width:100px"></div>
         <button onclick="saveScan()" style="align-self:flex-end">Applica</button></div>
-      <div class="mut">Finestra/intervallo = percentuale di tempo in ascolto (il resto è per il Wi-Fi).</div></div>
+      <div class="mut">Finestra/intervallo = percentuale di tempo in ascolto (il resto è per il Wi-Fi).</div>
+      <div id="lite-row" style="display:none;margin-top:8px"><label style="display:flex;gap:8px;align-items:center">
+        <input type="checkbox" id="sc-lite" style="width:auto"> Modalità leggera (consigliata su Raspberry Pi / Banana Pi)</label>
+        <div class="mut">Il chip Bluetooth scarta da solo i pacchetti ripetuti di telefoni, PC e TV: molto meno lavoro per il
+          sistema e più spazio per il Wi-Fi. Consigliati intervallo 200 e finestra 30 (ascolto al 15%).
+          <span id="sc-rate"></span></div></div></div>
     <div class="card" id="mac-card"><h3>MAC Bluetooth pubblico</h3>
       <div class="mut">Serve solo se un telecomando "raw" usa un indirizzo di tipo <b>public</b>: l'ESP32 deve trasmettere con
         quel MAC pubblico. Attuale: <code id="pub-addr"></code></div>

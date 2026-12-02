@@ -8,8 +8,13 @@ namespace lh {
 struct Settings {
   std::string token;
   std::string bt_mac;          // MAC pubblico forzato (vuoto = di fabbrica)
-  uint16_t scan_interval = 50;
+  // Pi Zero 2 W / Banana Pi: Wi-Fi e Bluetooth condividono chip e antenna. Ascolto al 15% del tempo
+  // (30 ms ogni 200) lascia l'85% al Wi-Fi; i telecomandi trasmettono per centinaia di ms e si sentono lo stesso.
+  uint16_t scan_interval = 200;
   uint16_t scan_window = 30;
+  // Modalità leggera: il controller scarta i pacchetti ripetuti (filtro duplicati), azzerato ogni
+  // scan_lite_reset_ms così una nuova pressione dello stesso tasto passa comunque.
+  bool scan_lite = true;
 };
 
 struct Options {               // da riga di comando
