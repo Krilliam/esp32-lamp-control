@@ -428,6 +428,7 @@ void web_run(const WebContext &ctx) {
   });
   svr.Post(R"(/api/?)", [&](const Request &req, Response &res) {
     if (!alexa::core().enabled()) return hue_off(res);
+    ESP_LOGI(TAG, "Hue: registrazione da %s (%s)", req.remote_addr.c_str(), req.get_header_value("User-Agent").c_str());
     res.set_content(alexa::core().register_response(req.body), "application/json");
   });
   svr.Get(R"(/api/(.+))", [&](const Request &req, Response &res) {
@@ -436,6 +437,9 @@ void web_run(const WebContext &ctx) {
   });
   svr.Put(R"(/api/(.+))", [&](const Request &req, Response &res) {
     if (!alexa::core().enabled()) return hue_off(res);
+    // Qualunque programma in rete che parla "Philips Hue" (non solo Alexa) può arrivare qui: registriamo chi è
+    ESP_LOGI(TAG, "Hue: comando da %s (%s): %s %s", req.remote_addr.c_str(),
+             req.get_header_value("User-Agent").c_str(), req.path.c_str(), req.body.c_str());
     res.set_content(alexa::core().handle_put(req.path, req.body), "application/json");
   });
 
